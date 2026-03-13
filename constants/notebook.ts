@@ -1,0 +1,102 @@
+export const EMOTIONS = [
+  { label: "Feliz", emoji: "😊" },
+  { label: "Calmo", emoji: "😌" },
+  { label: "Energético", emoji: "⚡" },
+  { label: "Grato", emoji: "🙏" },
+  { label: "Motivado", emoji: "🔥" },
+  { label: "Apaixonado", emoji: "❤️" },
+  { label: "Criativo", emoji: "🎨" },
+  { label: "Pensativo", emoji: "🤔" },
+  { label: "Nostálgico", emoji: "🌅" },
+  { label: "Ansioso", emoji: "😰" },
+  { label: "Cansado", emoji: "😴" },
+  { label: "Triste", emoji: "😢" },
+  { label: "Frustrado", emoji: "😤" },
+  { label: "Stressado", emoji: "😩" },
+  { label: "Solitário", emoji: "🥺" },
+  { label: "Entediado", emoji: "😐" },
+  { label: "Surpreso", emoji: "😲" },
+  { label: "Orgulhoso", emoji: "🦁" },
+  { label: "Inspirado", emoji: "✨" },
+  { label: "Relaxado", emoji: "🧘" },
+];
+
+export const INTENSITY_LEVELS = [
+  { key: "leve" as const, label: "Leve", color: "#C4B8A8" },
+  { key: "moderado" as const, label: "Moderado", color: "#B8926A" },
+  { key: "forte" as const, label: "Forte", color: "#8B7355" },
+];
+
+export const DEFAULT_HABITS: Array<{ id: string; name: string; icon: string }> = [
+  { id: "water", name: "Beber Água", icon: "💧" },
+  { id: "exercise", name: "Exercício", icon: "🏋️" },
+  { id: "read", name: "Ler", icon: "📖" },
+  { id: "meditate", name: "Meditar", icon: "🧘" },
+  { id: "sleep8h", name: "Dormir 8h", icon: "😴" },
+  { id: "healthy", name: "Comer Saudável", icon: "🥗" },
+  { id: "noscreen", name: "Sem Ecrãs", icon: "📵" },
+  { id: "journal", name: "Journaling", icon: "✍️" },
+  { id: "walk", name: "Caminhar", icon: "🚶" },
+  { id: "stretch", name: "Alongar", icon: "🤸" },
+  { id: "cook", name: "Cozinhar", icon: "👨‍🍳" },
+  { id: "learn", name: "Aprender", icon: "🧠" },
+];
+
+export const HABIT_EMOJIS = [
+  "💧", "🏋️", "📖", "🧘", "😴", "🥗", "📵", "✍️", "🚶", "🤸",
+  "👨‍🍳", "🧠", "🎯", "💪", "🏃", "🚴", "🧹", "🎵", "📸", "🌿",
+  "💊", "☀️", "🧊", "🫖", "🍎", "🛏️", "📝", "🎧", "🧪", "🙏",
+];
+
+export const MULTIMEDIA_TYPES = [
+  { key: "movie" as const, label: "Filme", icon: "🎬" },
+  { key: "series" as const, label: "Série", icon: "📺" },
+  { key: "podcast" as const, label: "Podcast", icon: "🎙️" },
+  { key: "book" as const, label: "Livro", icon: "📚" },
+];
+
+export const MULTIMEDIA_PARAMS = [
+  { key: "acting", label: "Atuações" },
+  { key: "artDirection", label: "Direção de Arte" },
+  { key: "plotTwist", label: "Plot Twist" },
+  { key: "narrative", label: "Narrativa" },
+  { key: "soundtrack", label: "Sonoplastia" },
+];
+
+export const NOVIDADE_CATEGORIES = [
+  { key: "comida", label: "Comida", icon: "🍽️", color: "#D4956A" },
+  { key: "lugar", label: "Lugar", icon: "📍", color: "#7BA89E" },
+  { key: "atividade", label: "Atividade", icon: "🎯", color: "#C48B8B" },
+  { key: "pessoa", label: "Pessoa", icon: "👤", color: "#9B8EC4" },
+  { key: "musica", label: "Música", icon: "🎵", color: "#C9A96E" },
+  { key: "experiencia", label: "Experiência", icon: "🌟", color: "#D4A04A" },
+  { key: "descoberta", label: "Descoberta", icon: "🔍", color: "#6C9BCF" },
+  { key: "hobby", label: "Hobby", icon: "🎨", color: "#8BB5C9" },
+  { key: "outro", label: "Outro", icon: "💫", color: "#A69279" },
+];
+
+export const NOTEBOOK_PAGES = [
+  { key: "mood", label: "Mood", icon: "🌙", description: "Como te sentiste" },
+  { key: "habits", label: "Hábitos", icon: "⚡", description: "O que completaste" },
+  { key: "multimedia", label: "Média", icon: "🎬", description: "O que viste/ouviste" },
+  { key: "novidades", label: "Novidades", icon: "✨", description: "Algo novo" },
+  { key: "social", label: "Social", icon: "👥", description: "Com quem estiveste" },
+];
+
+export const QUICK_CATEGORIES = [
+  { key: "mood" as const, label: "Mood", emoji: "🌙", color: "#7B8EC4", colorLight: "#E8EBF5" },
+  { key: "social" as const, label: "Social", emoji: "👥", color: "#6A9E7E", colorLight: "#E4F0E8" },
+  { key: "local" as const, label: "Local", emoji: "📍", color: "#C4786A", colorLight: "#F5E4E1" },
+  { key: "media" as const, label: "Mídia", emoji: "🎬", color: "#C9A04E", colorLight: "#F5EFD8" },
+  { key: "habits" as const, label: "Hábito", emoji: "⚡", color: "#5A9E8F", colorLight: "#DFF0EC" },
+  { key: "activities" as const, label: "Atividades", emoji: "🎯", color: "#8B6EC4", colorLight: "#EDE4F5" },
+];
+
+export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: string; emoji: string }> = {
+  mood: { color: "#7B8EC4", colorLight: "#E8EBF5", emoji: "🌙" },
+  social: { color: "#6A9E7E", colorLight: "#E4F0E8", emoji: "👥" },
+  local: { color: "#C4786A", colorLight: "#F5E4E1", emoji: "📍" },
+  media: { color: "#C9A04E", colorLight: "#F5EFD8", emoji: "🎬" },
+  habits: { color: "#5A9E8F", colorLight: "#DFF0EC", emoji: "⚡" },
+  activities: { color: "#8B6EC4", colorLight: "#EDE4F5", emoji: "🎯" },
+};
