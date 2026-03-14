@@ -166,6 +166,54 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     [getOrCreateNotebook, updateNotebook]
   );
 
+  const updateTimelineEntry = useCallback(
+    (date: string, entryId: string, updates: Partial<TimelineEntry>) => {
+      const nb = getOrCreateNotebook(date);
+      const timeline = (nb.timeline || []).map((e) =>
+        e.id === entryId ? { ...e, ...updates } : e
+      );
+      timeline.sort((a, b) => b.time.localeCompare(a.time));
+      updateNotebook(date, { timeline });
+      console.log("[NotebookProvider] Updated timeline entry", entryId);
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const deleteTimelineEntry = useCallback(
+    (date: string, entryId: string) => {
+      const nb = getOrCreateNotebook(date);
+      const timeline = (nb.timeline || []).filter((e) => e.id !== entryId);
+      updateNotebook(date, { timeline });
+      console.log("[NotebookProvider] Deleted timeline entry", entryId);
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const toggleHighlight = useCallback(
+    (date: string, entryId: string): boolean => {
+      const nb = getOrCreateNotebook(date);
+      const timeline = nb.timeline || [];
+      const entry = timeline.find((e) => e.id === entryId);
+      if (!entry) return false;
+
+      if (!entry.isHighlight) {
+        const currentHighlights = timeline.filter((e) => e.isHighlight).length;
+        if (currentHighlights >= 3) {
+          console.log("[NotebookProvider] Max 3 highlights reached");
+          return false;
+        }
+      }
+
+      const updated = timeline.map((e) =>
+        e.id === entryId ? { ...e, isHighlight: !e.isHighlight } : e
+      );
+      updateNotebook(date, { timeline: updated });
+      console.log("[NotebookProvider] Toggled highlight", entryId, !entry.isHighlight);
+      return true;
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
   const closeDay = useCallback(
     (date: string, data: { comment: string; rating: number; keyMoments: string[]; photos: string[] }) => {
       updateNotebook(date, {
@@ -265,6 +313,9 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     editCustomHabit,
     getHabitStreak,
     addTimelineEntry,
+    updateTimelineEntry,
+    deleteTimelineEntry,
+    toggleHighlight,
     closeDay,
   }), [
     notebooks,
@@ -284,6 +335,9 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     editCustomHabit,
     getHabitStreak,
     addTimelineEntry,
+    updateTimelineEntry,
+    deleteTimelineEntry,
+    toggleHighlight,
     closeDay,
   ]);
 });

@@ -7,24 +7,68 @@ import {
   TouchableOpacity,
   View,
   Animated,
+  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { BookOpen, ListChecks } from "lucide-react-native";
+import { BookOpen, ListChecks, Star } from "lucide-react-native";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { getTodayKey, isToday } from "@/utils/date";
-import { QUICK_CATEGORIES, CATEGORY_COLOR_MAP } from "@/constants/notebook";
+import {
+  QUICK_CATEGORIES,
+  CATEGORY_COLOR_MAP,
+  DAY_BLOCK_CONFIG,
+  BLOCK_SUGGESTIONS,
+  CONVERSATIONAL_LABELS,
+} from "@/constants/notebook";
 import { TimelineCategory, TimelineEntry } from "@/types/notebook";
 import MiniWeekCalendar from "@/components/MiniWeekCalendar";
 import QuickRegistrationModal from "@/components/QuickRegistrationModal";
 import GuidedFlowCarousel from "@/components/GuidedFlowCarousel";
 
+type BlockKey = "morning" | "afternoon" | "night";
+
+const BLOCK_ORDER: BlockKey[] = ["morning", "afternoon", "night"];
+
+function getEntryDayPart(entry: TimelineEntry): BlockKey {
+  if (entry.dayPart) return entry.dayPart;
+  if (entry.time && entry.time.includes(":")) {
+    const h = parseInt(entry.time.split(":")[0], 10);
+    if (!isNaN(h)) {
+      if (h >= 5 && h < 13) return "morning";
+      if (h >= 13 && h < 21) return "afternoon";
+      return "night";
+    }
+  }
+  return "afternoon";
+}
+
+function formatTimeDisplay(entry: TimelineEntry): string {
+  if (!entry.time || entry.time.length === 0) return "";
+  const startH = entry.time.split(":")[0];
+  const startM = entry.time.split(":")[1];
+  const start = `${startH}h${startM && startM !== "00" ? startM : ""}`;
+  if (entry.endTime) {
+    const endH = entry.endTime.split(":")[0];
+    const endM = entry.endTime.split(":")[1];
+    const end = `${endH}h${endM && endM !== "00" ? endM : ""}`;
+    return `${start} → ${end}`;
+  }
+  return start;
+}
+
+function getConversationalTitle(entry: TimelineEntry): string {
+  const conv = CONVERSATIONAL_LABELS[entry.category];
+  if (!conv) return entry.title;
+  return conv.timelinePrefix(entry.title, entry.subtitle);
+}
+
 export default function RegistoTabScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { getOrCreateNotebook } = useNotebooks();
+  const { getOrCreateNotebook, toggleHighlight } = useNotebooks();
   const todayKey = getTodayKey();
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [weekOffset, setWeekOffset] = useState<number>(0);
@@ -33,11 +77,34 @@ export default function RegistoTabScreen() {
   const [activeCategory, setActiveCategory] = useState<TimelineCategory | null>(null);
   const [showQuickModal, setShowQuickModal] = useState(false);
   const [showGuidedFlow, setShowGuidedFlow] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<TimelineEntry | null>(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const timelineAnimations = useRef<Record<string, Animated.Value>>({});
 
   const timeline = useMemo(() => notebook.timeline ?? [], [notebook.timeline]);
+
+  const blockEntries = useMemo(() => {
+    const blocks: Record<BlockKey, TimelineEntry[]> = {
+      morning: [],
+      afternoon: [],
+      night: [],
+    };
+    timeline.forEach((entry) => {
+      const part = getEntryDayPart(entry);
+      blocks[part].push(entry);
+    });
+    Object.keys(blocks).forEach((key) => {
+      const k = key as BlockKey;
+      blocks[k].sort((a, b) => {
+        if (!a.time && !b.time) return 0;
+        if (!a.time) return -1;
+        if (!b.time) return 1;
+        return a.time.localeCompare(b.time);
+      });
+    });
+    return blocks;
+  }, [timeline]);
 
   console.log("[RegistoTab] Rendering for", selectedDate, "timeline:", timeline.length);
 
@@ -54,6 +121,7 @@ export default function RegistoTabScreen() {
   const handleCategoryPress = useCallback((key: TimelineCategory) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setActiveCategory(key);
+    setEditingEntry(null);
     setShowQuickModal(true);
   }, []);
 
@@ -65,6 +133,7 @@ export default function RegistoTabScreen() {
   const handleQuickModalClose = useCallback(() => {
     setShowQuickModal(false);
     setActiveCategory(null);
+    setEditingEntry(null);
   }, []);
 
   const handleQuickSaved = useCallback((entry: TimelineEntry) => {
@@ -100,11 +169,182 @@ export default function RegistoTabScreen() {
     router.push({ pathname: "/close-day/[date]" as any, params: { date: selectedDate } });
   }, [selectedDate, router]);
 
+  const handleEntryPress = useCallback((entry: TimelineEntry) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActiveCategory(entry.category);
+    setEditingEntry(entry);
+    setShowQuickModal(true);
+  }, []);
+
+  const handleToggleHighlight = useCallback((entryId: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const success = toggleHighlight(selectedDate, entryId);
+    if (!success) {
+      Alert.alert(
+        "Limite atingido",
+        "Já tens 3 momentos destacados hoje. Remove um para adicionar outro.",
+        [{ text: "OK" }]
+      );
+    }
+  }, [selectedDate, toggleHighlight]);
+
+  const handleSuggestionPress = useCallback((cat: TimelineCategory) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setActiveCategory(cat);
+    setEditingEntry(null);
+    setShowQuickModal(true);
+  }, []);
+
   const getTimelineAnim = (id: string): Animated.Value => {
     if (!timelineAnimations.current[id]) {
       timelineAnimations.current[id] = new Animated.Value(1);
     }
     return timelineAnimations.current[id];
+  };
+
+  const isSuggestionFilled = useCallback((matchCategory: string, blockKey: BlockKey): boolean => {
+    return blockEntries[blockKey].some((e) => e.category === matchCategory);
+  }, [blockEntries]);
+
+  const renderTimelineCard = (entry: TimelineEntry) => {
+    const catColors = CATEGORY_COLOR_MAP[entry.category];
+    const anim = getTimelineAnim(entry.id);
+    const timeStr = formatTimeDisplay(entry);
+    const convTitle = getConversationalTitle(entry);
+    const isHighlighted = entry.isHighlight || false;
+
+    return (
+      <Animated.View
+        key={entry.id}
+        style={[
+          styles.timelineItem,
+          {
+            opacity: anim,
+            transform: [{
+              translateY: anim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [-16, 0],
+              }),
+            }],
+          },
+        ]}
+      >
+        <View style={styles.timelineLeft}>
+          {timeStr ? (
+            <Text style={styles.timelineTime}>{timeStr}</Text>
+          ) : (
+            <View style={styles.timelineTimePlaceholder} />
+          )}
+          <View style={[styles.timelineNode, { backgroundColor: catColors?.color ?? theme.warmBrown }]}>
+            <Text style={styles.timelineNodeEmoji}>{entry.emoji ?? catColors?.emoji ?? "•"}</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          style={[
+            styles.timelineCard,
+            { borderLeftColor: catColors?.color ?? theme.warmBrown },
+            isHighlighted && { borderColor: catColors?.color ?? theme.warmBrown, borderWidth: 1.5 },
+          ]}
+          onPress={() => handleEntryPress(entry)}
+          activeOpacity={0.7}
+          testID={`timeline-entry-${entry.id}`}
+        >
+          <View style={styles.timelineCardHeader}>
+            <Text style={styles.timelineTitle} numberOfLines={2}>{convTitle}</Text>
+            <TouchableOpacity
+              style={styles.highlightBtn}
+              onPress={() => handleToggleHighlight(entry.id)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Star
+                size={16}
+                color={isHighlighted ? "#D4A04A" : theme.sandDark}
+                fill={isHighlighted ? "#D4A04A" : "transparent"}
+              />
+            </TouchableOpacity>
+          </View>
+          {entry.subtitle && (
+            <Text style={styles.timelineSubtitle} numberOfLines={1}>{entry.subtitle}</Text>
+          )}
+          <View style={[styles.timelineCatTag, { backgroundColor: catColors?.colorLight ?? theme.cream }]}>
+            <Text style={[styles.timelineCatTagText, { color: catColors?.color ?? theme.warmBrown }]}>
+              {QUICK_CATEGORIES.find((c) => c.key === entry.category)?.label ?? entry.category}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
+  const renderBlock = (blockKey: BlockKey) => {
+    const config = DAY_BLOCK_CONFIG[blockKey];
+    const entries = blockEntries[blockKey];
+    const suggestions = BLOCK_SUGGESTIONS[blockKey];
+    const isEmpty = entries.length === 0;
+
+    const visibleSuggestions = suggestions.filter(
+      (s) => !isSuggestionFilled(s.matchCategory, blockKey)
+    );
+
+    return (
+      <View key={blockKey} style={[styles.dayBlock, { backgroundColor: config.bg }]}>
+        <View style={styles.blockHeader}>
+          <Text style={styles.blockEmoji}>{config.emoji}</Text>
+          <Text style={[styles.blockLabel, { color: config.accent }]}>{config.label}</Text>
+          <Text style={styles.blockHours}>
+            {config.hours[0]}h – {config.hours[1]}h
+          </Text>
+          {entries.length > 0 && (
+            <View style={[styles.blockBadge, { backgroundColor: config.accent }]}>
+              <Text style={styles.blockBadgeText}>{entries.length}</Text>
+            </View>
+          )}
+        </View>
+
+        {isEmpty && (
+          <View style={styles.blockEmptyContainer}>
+            <Text style={[styles.blockEmptyCta, { color: config.accent }]}>{config.emptyCta}</Text>
+          </View>
+        )}
+
+        {visibleSuggestions.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestionsRow}
+          >
+            {visibleSuggestions.map((s, idx) => (
+              <TouchableOpacity
+                key={`${blockKey}-${idx}`}
+                style={[styles.suggestionChip, { borderColor: config.bgDark }]}
+                onPress={() => handleSuggestionPress(s.category)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.suggestionEmoji}>{s.emoji}</Text>
+                <Text style={[styles.suggestionText, { color: config.accent }]}>{s.text}</Text>
+              </TouchableOpacity>
+            ))}
+            {blockKey === "night" && !notebook.isClosed && (
+              <TouchableOpacity
+                style={[styles.suggestionChip, styles.closeDaySuggestion, { borderColor: config.bgDark }]}
+                onPress={handleCloseDay}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.suggestionEmoji}>✨</Text>
+                <Text style={[styles.suggestionText, { color: config.accent }]}>Fechar o dia</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+        )}
+
+        {entries.length > 0 && (
+          <View style={styles.blockEntries}>
+            <View style={[styles.blockTimeline, { backgroundColor: config.bgDark }]} />
+            {entries.map((entry) => renderTimelineCard(entry))}
+          </View>
+        )}
+      </View>
+    );
   };
 
   return (
@@ -174,62 +414,7 @@ export default function RegistoTabScreen() {
               )}
             </View>
 
-            {timeline.length === 0 ? (
-              <View style={styles.emptyTimeline}>
-                <Text style={styles.emptyTimelineEmoji}>📝</Text>
-                <Text style={styles.emptyTimelineText}>A tua timeline está vazia</Text>
-                <Text style={styles.emptyTimelineHint}>Começa a registar momentos do teu dia</Text>
-              </View>
-            ) : (
-              <View style={styles.timelineList}>
-                <View style={styles.timelineLine} />
-                {timeline.map((entry) => {
-                  const catColors = CATEGORY_COLOR_MAP[entry.category];
-                  const anim = getTimelineAnim(entry.id);
-                  const isKeyMoment = entry.isKeyMoment || (notebook.keyMoments ?? []).includes(entry.id);
-
-                  return (
-                    <Animated.View
-                      key={entry.id}
-                      style={[
-                        styles.timelineItem,
-                        {
-                          opacity: anim,
-                          transform: [{
-                            translateY: anim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [-20, 0],
-                            }),
-                          }],
-                        },
-                      ]}
-                    >
-                      <View style={styles.timelineLeft}>
-                        <Text style={styles.timelineTime}>{entry.time}</Text>
-                        <View style={[styles.timelineNode, { backgroundColor: catColors?.color ?? theme.warmBrown }]}>
-                          <Text style={styles.timelineNodeEmoji}>{entry.emoji ?? catColors?.emoji ?? "•"}</Text>
-                        </View>
-                      </View>
-                      <View style={[
-                        styles.timelineCard,
-                        { borderLeftColor: catColors?.color ?? theme.warmBrown },
-                        isKeyMoment && styles.timelineCardKey,
-                      ]}>
-                        <Text style={styles.timelineTitle}>{entry.title}</Text>
-                        {entry.subtitle && (
-                          <Text style={styles.timelineSubtitle}>{entry.subtitle}</Text>
-                        )}
-                        <View style={[styles.timelineCatTag, { backgroundColor: catColors?.colorLight ?? theme.cream }]}>
-                          <Text style={[styles.timelineCatTagText, { color: catColors?.color ?? theme.warmBrown }]}>
-                            {QUICK_CATEGORIES.find((c) => c.key === entry.category)?.label ?? entry.category}
-                          </Text>
-                        </View>
-                      </View>
-                    </Animated.View>
-                  );
-                })}
-              </View>
-            )}
+            {BLOCK_ORDER.map((blockKey) => renderBlock(blockKey))}
           </View>
 
           {timeline.length > 0 && (
@@ -252,6 +437,7 @@ export default function RegistoTabScreen() {
         visible={showQuickModal}
         category={activeCategory}
         date={selectedDate}
+        existingEntry={editingEntry}
         onClose={handleQuickModalClose}
         onSaved={handleQuickSaved}
       />
@@ -377,7 +563,7 @@ const styles = StyleSheet.create({
     color: theme.white,
   },
   timelineSection: {
-    gap: 14,
+    gap: 12,
   },
   timelineHeader: {
     flexDirection: "row",
@@ -395,95 +581,145 @@ const styles = StyleSheet.create({
     fontWeight: "700" as const,
     color: theme.white,
   },
-  emptyTimeline: {
-    alignItems: "center",
-    backgroundColor: theme.marbleLight,
+  dayBlock: {
     borderRadius: 20,
-    paddingVertical: 36,
-    borderWidth: 1,
-    borderColor: theme.sand,
-    borderStyle: "dashed",
-    gap: 6,
+    padding: 16,
+    gap: 12,
+    overflow: "hidden",
   },
-  emptyTimelineEmoji: {
-    fontSize: 32,
-    marginBottom: 4,
+  blockHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
-  emptyTimelineText: {
+  blockEmoji: {
+    fontSize: 18,
+  },
+  blockLabel: {
     fontSize: 15,
-    fontWeight: "600" as const,
-    color: theme.darkBrown,
+    fontWeight: "800" as const,
   },
-  emptyTimelineHint: {
-    fontSize: 13,
+  blockHours: {
+    fontSize: 11,
+    fontWeight: "500" as const,
     color: theme.taupe,
   },
-  timelineList: {
-    position: "relative",
-    paddingLeft: 8,
+  blockBadge: {
+    marginLeft: "auto",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
-  timelineLine: {
+  blockBadgeText: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: theme.white,
+  },
+  blockEmptyContainer: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  blockEmptyCta: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    fontStyle: "italic" as const,
+    opacity: 0.7,
+  },
+  suggestionsRow: {
+    gap: 8,
+    paddingRight: 4,
+  },
+  suggestionChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(255,255,255,0.7)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  closeDaySuggestion: {
+    backgroundColor: "rgba(255,255,255,0.85)",
+  },
+  suggestionEmoji: {
+    fontSize: 14,
+  },
+  suggestionText: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+  },
+  blockEntries: {
+    position: "relative",
+    paddingLeft: 4,
+  },
+  blockTimeline: {
     position: "absolute",
-    left: 64,
+    left: 56,
     top: 0,
     bottom: 0,
     width: 2,
-    backgroundColor: theme.sand,
     borderRadius: 1,
+    opacity: 0.5,
   },
   timelineItem: {
     flexDirection: "row",
-    marginBottom: 12,
+    marginBottom: 10,
     alignItems: "flex-start",
   },
   timelineLeft: {
-    width: 72,
+    width: 64,
     alignItems: "center",
     gap: 4,
     paddingTop: 8,
   },
   timelineTime: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700" as const,
     color: theme.taupe,
     fontVariant: ["tabular-nums"],
   },
+  timelineTimePlaceholder: {
+    height: 12,
+  },
   timelineNode: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: theme.marble,
+    borderColor: "rgba(255,255,255,0.8)",
     zIndex: 1,
   },
   timelineNodeEmoji: {
-    fontSize: 12,
+    fontSize: 11,
   },
   timelineCard: {
     flex: 1,
-    backgroundColor: theme.white,
+    backgroundColor: "rgba(255,255,255,0.85)",
     borderRadius: 14,
-    padding: 14,
+    padding: 12,
     marginLeft: 8,
     borderLeftWidth: 3,
     borderWidth: 1,
-    borderColor: theme.sand,
+    borderColor: "rgba(255,255,255,0.5)",
     gap: 4,
   },
-  timelineCardKey: {
-    borderWidth: 1.5,
-    shadowColor: theme.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 2,
+  timelineCardHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  highlightBtn: {
+    padding: 2,
   },
   timelineTitle: {
     fontSize: 14,
     fontWeight: "700" as const,
     color: theme.deepBrown,
+    flex: 1,
   },
   timelineSubtitle: {
     fontSize: 12,

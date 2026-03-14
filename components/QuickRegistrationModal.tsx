@@ -11,14 +11,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Alert,
 } from "react-native";
 import { Image } from "expo-image";
-import { X, Clock, Search, ChevronDown, ChevronUp } from "lucide-react-native";
+import { X, Clock, Search, ChevronDown, ChevronUp, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { theme } from "@/constants/colors";
-import { QUICK_CATEGORIES, EMOTIONS, MULTIMEDIA_TYPES, MULTIMEDIA_PARAMS } from "@/constants/notebook";
+import { QUICK_CATEGORIES, EMOTIONS, MULTIMEDIA_TYPES, MULTIMEDIA_PARAMS, CONVERSATIONAL_LABELS, DAY_BLOCK_CONFIG } from "@/constants/notebook";
 import { useNotebooks } from "@/providers/NotebookProvider";
-import { TimelineCategory, TimelineEntry, MultimediaEntry } from "@/types/notebook";
+import { TimelineCategory, TimelineEntry, MultimediaEntry, DayPart } from "@/types/notebook";
+import { getPeopleFromDay, getLocationsFromDay } from "@/utils/dayContext";
 import RatingStars from "@/components/RatingStars";
 import EmotionPill from "@/components/EmotionPill";
 
@@ -26,6 +28,7 @@ interface QuickRegistrationModalProps {
   visible: boolean;
   category: TimelineCategory | null;
   date: string;
+  existingEntry?: TimelineEntry | null;
   onClose: () => void;
   onSaved: (entry: TimelineEntry) => void;
 }
@@ -51,18 +54,40 @@ function getCurrentTime(): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+function getDefaultDayPart(): DayPart {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 13) return "morning";
+  if (h >= 13 && h < 21) return "afternoon";
+  return "night";
+}
+
+const DAY_PARTS: { key: DayPart; label: string; emoji: string }[] = [
+  { key: "morning", label: DAY_BLOCK_CONFIG.morning.label, emoji: DAY_BLOCK_CONFIG.morning.emoji },
+  { key: "afternoon", label: DAY_BLOCK_CONFIG.afternoon.label, emoji: DAY_BLOCK_CONFIG.afternoon.emoji },
+  { key: "night", label: DAY_BLOCK_CONFIG.night.label, emoji: DAY_BLOCK_CONFIG.night.emoji },
+];
+
 export default function QuickRegistrationModal({
   visible,
   category,
   date,
+  existingEntry,
   onClose,
   onSaved,
 }: QuickRegistrationModalProps) {
-  const { addTimelineEntry, updateMood, toggleHabit, addMultimedia, addSocial, getOrCreateNotebook } = useNotebooks();
+  const {
+    addTimelineEntry, updateTimelineEntry, deleteTimelineEntry,
+    updateMood, toggleHabit, addMultimedia, addSocial, getOrCreateNotebook,
+  } = useNotebooks();
   const slideAnim = useRef(new Animated.Value(0)).current;
+
+  const isEditing = !!existingEntry;
 
   const [deepMode, setDeepMode] = useState(false);
   const [time, setTime] = useState(getCurrentTime());
+  const [endTime, setEndTime] = useState("");
+  const [selectedDayPart, setSelectedDayPart] = useState<DayPart>(getDefaultDayPart());
+  const [useExactTime, setUseExactTime] = useState(false);
 
   const [moodEmotions, setMoodEmotions] = useState<string[]>([]);
   const [moodNote, setMoodNote] = useState("");
@@ -97,16 +122,58 @@ export default function QuickRegistrationModal({
     [category]
   );
 
+  const nb = useMemo(() => getOrCreateNotebook(date), [date, getOrCreateNotebook]);
+
+  const dayPeople = useMemo(() => getPeopleFromDay(nb), [nb]);
+  const dayLocations = useMemo(() => getLocationsFromDay(nb), [nb]);
+
   useEffect(() => {
     if (visible) {
-      setTime(getCurrentTime());
       slideAnim.setValue(0);
       Animated.spring(slideAnim, { toValue: 1, useNativeDriver: true, tension: 65, friction: 11 }).start();
+
+      if (existingEntry) {
+        console.log("[QuickModal] Editing entry:", existingEntry.id);
+        setTime(existingEntry.time || "");
+        setEndTime(existingEntry.endTime || "");
+        setSelectedDayPart(existingEntry.dayPart || getDefaultDayPart());
+        setUseExactTime(!!existingEntry.time && existingEntry.time.length > 0);
+
+        switch (existingEntry.category) {
+          case "mood":
+            setMoodEmotions(existingEntry.title.split(", "));
+            setMoodNote(existingEntry.subtitle || "");
+            break;
+          case "social":
+            setSocialTitle(existingEntry.title);
+            setSocialDesc(existingEntry.subtitle || "");
+            break;
+          case "local":
+            setLocalTitle(existingEntry.title);
+            setLocalDesc(existingEntry.subtitle || "");
+            break;
+          case "media":
+            setMediaTitle(existingEntry.title);
+            break;
+          case "activities":
+            setActivityTitle(existingEntry.title);
+            setActivityDesc(existingEntry.subtitle || "");
+            break;
+        }
+      } else {
+        setTime(getCurrentTime());
+        setSelectedDayPart(getDefaultDayPart());
+        setUseExactTime(false);
+      }
     }
-  }, [visible, slideAnim]);
+  }, [visible, existingEntry, slideAnim]);
 
   const resetAllFields = useCallback(() => {
     setDeepMode(false);
+    setTime(getCurrentTime());
+    setEndTime("");
+    setSelectedDayPart(getDefaultDayPart());
+    setUseExactTime(false);
     setMoodEmotions([]);
     setMoodNote("");
     setSocialTitle("");
@@ -183,11 +250,50 @@ export default function QuickRegistrationModal({
     );
   }, []);
 
-  const nb = useMemo(() => getOrCreateNotebook(date), [date, getOrCreateNotebook]);
-
   const handleHabitToggle = useCallback((habitId: string) => {
     setHabitToggles((prev) => ({ ...prev, [habitId]: !prev[habitId] }));
   }, []);
+
+  const handleDelete = useCallback(() => {
+    if (!existingEntry) return;
+    Alert.alert(
+      "Eliminar entrada",
+      "Tens a certeza que queres eliminar esta entrada?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => {
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            deleteTimelineEntry(date, existingEntry.id);
+            resetAllFields();
+            onClose();
+          },
+        },
+      ]
+    );
+  }, [existingEntry, date, deleteTimelineEntry, resetAllFields, onClose]);
+
+  const addContextPerson = useCallback((person: string) => {
+    if (category === "social") {
+      setSocialTitle((prev) => prev ? `${prev}, ${person}` : person);
+    } else if (category === "media") {
+      setMediaWithWho((prev) => prev ? `${prev}, ${person}` : person);
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [category]);
+
+  const addContextLocation = useCallback((location: string) => {
+    if (category === "social") {
+      setSocialLocation(location);
+    } else if (category === "media") {
+      setMediaWhere(location);
+    } else if (category === "local") {
+      setLocalTitle(location);
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [category]);
 
   const canSave = useMemo(() => {
     switch (category) {
@@ -219,7 +325,7 @@ export default function QuickRegistrationModal({
       }
       case "social": {
         title = socialTitle.trim();
-        subtitle = socialLocation.trim() || undefined;
+        subtitle = socialLocation.trim() || socialDesc.trim() || undefined;
         addSocial(date, {
           id: Date.now().toString(),
           title: socialTitle.trim(),
@@ -270,37 +376,173 @@ export default function QuickRegistrationModal({
       }
     }
 
-    const entry: TimelineEntry = {
-      id: Date.now().toString(),
-      category,
-      time,
-      title,
-      subtitle,
-      emoji,
-    };
+    const entryTime = useExactTime ? time : "";
+    const entryEndTime = useExactTime && endTime.trim() ? endTime.trim() : undefined;
+    const entryDayPart = selectedDayPart;
 
-    addTimelineEntry(date, entry);
-    onSaved(entry);
+    if (isEditing && existingEntry) {
+      updateTimelineEntry(date, existingEntry.id, {
+        category,
+        time: entryTime,
+        endTime: entryEndTime,
+        dayPart: entryDayPart,
+        title,
+        subtitle,
+        emoji,
+      });
+      onSaved({ ...existingEntry, category, time: entryTime, endTime: entryEndTime, dayPart: entryDayPart, title, subtitle, emoji });
+    } else {
+      const entry: TimelineEntry = {
+        id: Date.now().toString(),
+        category,
+        time: entryTime,
+        endTime: entryEndTime,
+        dayPart: entryDayPart,
+        title,
+        subtitle,
+        emoji,
+      };
+      addTimelineEntry(date, entry);
+      onSaved(entry);
+    }
+
     resetAllFields();
     onClose();
   }, [
-    category, canSave, catInfo, time, date,
+    category, canSave, catInfo, time, endTime, useExactTime, selectedDayPart, date,
+    isEditing, existingEntry,
     moodEmotions, moodNote,
     socialTitle, socialDesc, socialLocation,
     localTitle, localDesc,
     mediaType, mediaTitle, mediaRating, mediaWithWho, mediaWhere, mediaNote, mediaParamRatings, mediaPosterUrl,
     habitToggles,
     activityTitle, activityDesc,
-    updateMood, addSocial, addMultimedia, toggleHabit, addTimelineEntry,
+    updateMood, addSocial, addMultimedia, toggleHabit,
+    addTimelineEntry, updateTimelineEntry,
     onSaved, onClose, resetAllFields,
   ]);
+
+  const showContextChips = category === "social" || category === "media" || category === "local";
+
+  const renderContextChips = () => {
+    if (!showContextChips) return null;
+    const showPeople = category === "social" || category === "media";
+    const showLocations = category === "social" || category === "media" || category === "local";
+
+    return (
+      <View style={styles.contextSection}>
+        {showPeople && dayPeople.length > 0 && (
+          <View style={styles.contextRow}>
+            <Text style={styles.contextLabel}>De hoje:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.contextChipsRow}>
+              {dayPeople.map((p) => (
+                <TouchableOpacity key={p} style={styles.contextChip} onPress={() => addContextPerson(p)}>
+                  <Text style={styles.contextChipText}>👤 {p}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+        {showLocations && dayLocations.length > 0 && (
+          <View style={styles.contextRow}>
+            <Text style={styles.contextLabel}>Locais:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.contextChipsRow}>
+              {dayLocations.map((l) => (
+                <TouchableOpacity key={l} style={styles.contextChip} onPress={() => addContextLocation(l)}>
+                  <Text style={styles.contextChipText}>📍 {l}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderDayPartToggle = () => (
+    <View style={styles.dayPartSection}>
+      <View style={styles.dayPartToggleRow}>
+        {DAY_PARTS.map((dp) => {
+          const isActive = selectedDayPart === dp.key;
+          const blockCfg = DAY_BLOCK_CONFIG[dp.key];
+          return (
+            <TouchableOpacity
+              key={dp.key}
+              style={[
+                styles.dayPartChip,
+                isActive && { backgroundColor: blockCfg.accent, borderColor: blockCfg.accent },
+              ]}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setSelectedDayPart(dp.key);
+              }}
+            >
+              <Text style={styles.dayPartEmoji}>{dp.emoji}</Text>
+              <Text style={[styles.dayPartLabel, isActive && styles.dayPartLabelActive]}>{dp.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <TouchableOpacity
+        style={styles.exactTimeToggle}
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setUseExactTime(!useExactTime);
+          if (!useExactTime) setTime(getCurrentTime());
+        }}
+      >
+        <Clock size={14} color={useExactTime ? catInfo?.color ?? theme.warmBrown : theme.taupe} />
+        <Text style={[styles.exactTimeToggleText, useExactTime && { color: catInfo?.color ?? theme.warmBrown }]}>
+          {useExactTime ? "Hora exata" : "Adicionar hora exata"}
+        </Text>
+      </TouchableOpacity>
+
+      {useExactTime && (
+        <View style={styles.timeFieldsRow}>
+          <View style={styles.timeFieldWrap}>
+            <Text style={styles.timeFieldLabel}>Início</Text>
+            <View style={styles.timeRow}>
+              <Clock size={14} color={theme.taupe} />
+              <TextInput
+                style={styles.timeInput}
+                value={time}
+                onChangeText={setTime}
+                placeholder="HH:MM"
+                placeholderTextColor={theme.taupeLight}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+                testID="quick-time-input"
+              />
+            </View>
+          </View>
+          <View style={styles.timeFieldWrap}>
+            <Text style={styles.timeFieldLabel}>Fim (opcional)</Text>
+            <View style={styles.timeRow}>
+              <Clock size={14} color={theme.taupe} />
+              <TextInput
+                style={styles.timeInput}
+                value={endTime}
+                onChangeText={setEndTime}
+                placeholder="HH:MM"
+                placeholderTextColor={theme.taupeLight}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+                testID="quick-endtime-input"
+              />
+            </View>
+          </View>
+        </View>
+      )}
+    </View>
+  );
 
   const renderContent = () => {
     switch (category) {
       case "mood":
         return (
           <View style={styles.formSection}>
-            <Text style={styles.formLabel}>Como te sentes?</Text>
+            <Text style={styles.formLabel}>Como te sentiste?</Text>
             <View style={styles.emotionGrid}>
               {EMOTIONS.slice(0, 12).map((e) => (
                 <EmotionPill
@@ -332,11 +574,13 @@ export default function QuickRegistrationModal({
       case "social":
         return (
           <View style={styles.formSection}>
+            <Text style={styles.formLabel}>Com quem estiveste?</Text>
+            {renderContextChips()}
             <TextInput
               style={styles.input}
               value={socialTitle}
               onChangeText={setSocialTitle}
-              placeholder="Ex: Jantar com amigos"
+              placeholder="Ex: João, Maria..."
               placeholderTextColor={theme.taupeLight}
               testID="quick-social-title"
             />
@@ -355,7 +599,7 @@ export default function QuickRegistrationModal({
                   style={styles.input}
                   value={socialLocation}
                   onChangeText={setSocialLocation}
-                  placeholder="Localização"
+                  placeholder="Onde?"
                   placeholderTextColor={theme.taupeLight}
                 />
               </View>
@@ -366,6 +610,8 @@ export default function QuickRegistrationModal({
       case "local":
         return (
           <View style={styles.formSection}>
+            <Text style={styles.formLabel}>Onde foste?</Text>
+            {renderContextChips()}
             <TextInput
               style={styles.input}
               value={localTitle}
@@ -393,6 +639,7 @@ export default function QuickRegistrationModal({
       case "media":
         return (
           <View style={styles.formSection}>
+            <Text style={styles.formLabel}>O que viste/ouviste/leste?</Text>
             <View style={styles.mediaTypeRow}>
               {MULTIMEDIA_TYPES.map((t) => (
                 <TouchableOpacity
@@ -446,6 +693,7 @@ export default function QuickRegistrationModal({
             </View>
             {deepMode && (
               <View style={styles.deepFields}>
+                {renderContextChips()}
                 <View style={styles.halfRow}>
                   <TextInput style={[styles.input, styles.halfInput]} value={mediaWithWho} onChangeText={setMediaWithWho} placeholder="Com quem" placeholderTextColor={theme.taupeLight} />
                   <TextInput style={[styles.input, styles.halfInput]} value={mediaWhere} onChangeText={setMediaWhere} placeholder="Onde" placeholderTextColor={theme.taupeLight} />
@@ -474,7 +722,7 @@ export default function QuickRegistrationModal({
       case "habits":
         return (
           <View style={styles.formSection}>
-            <Text style={styles.formLabel}>Marca os hábitos de hoje</Text>
+            <Text style={styles.formLabel}>O que completaste?</Text>
             <View style={styles.habitsGrid}>
               {nb.habits.slice(0, deepMode ? nb.habits.length : 8).map((h) => {
                 const isOn = habitToggles[h.id] ?? h.completed;
@@ -496,6 +744,7 @@ export default function QuickRegistrationModal({
       case "activities":
         return (
           <View style={styles.formSection}>
+            <Text style={styles.formLabel}>O que fizeste?</Text>
             <TextInput
               style={styles.input}
               value={activityTitle}
@@ -527,6 +776,11 @@ export default function QuickRegistrationModal({
 
   if (!category || !catInfo) return null;
 
+  const conversational = CONVERSATIONAL_LABELS[category];
+  const headerTitle = isEditing
+    ? `Editar ${catInfo.label.toLowerCase()}`
+    : (conversational?.modalTitle ?? catInfo.label);
+
   return (
     <Modal
       visible={visible}
@@ -540,7 +794,7 @@ export default function QuickRegistrationModal({
             <View style={[styles.catBadge, { backgroundColor: catInfo.color }]}>
               <Text style={styles.catBadgeEmoji}>{catInfo.emoji}</Text>
             </View>
-            <Text style={[styles.headerTitle, { color: catInfo.color }]}>{catInfo.label}</Text>
+            <Text style={[styles.headerTitle, { color: catInfo.color }]}>{headerTitle}</Text>
           </View>
           <TouchableOpacity style={styles.closeBtn} onPress={handleClose} testID="close-quick-modal">
             <X size={20} color={theme.deepBrown} />
@@ -553,19 +807,7 @@ export default function QuickRegistrationModal({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.timeRow}>
-            <Clock size={16} color={theme.taupe} />
-            <TextInput
-              style={styles.timeInput}
-              value={time}
-              onChangeText={setTime}
-              placeholder="HH:MM"
-              placeholderTextColor={theme.taupeLight}
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              testID="quick-time-input"
-            />
-          </View>
+          {renderDayPartToggle()}
 
           {renderContent()}
 
@@ -581,13 +823,23 @@ export default function QuickRegistrationModal({
         </ScrollView>
 
         <View style={styles.footer}>
+          {isEditing && (
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={handleDelete}
+              testID="delete-entry"
+            >
+              <Trash2 size={18} color={theme.error} />
+              <Text style={styles.deleteBtnText}>Eliminar</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={[styles.saveBtn, { backgroundColor: catInfo.color }, !canSave && styles.saveBtnDisabled]}
             onPress={handleSave}
             disabled={!canSave}
             testID="quick-save"
           >
-            <Text style={styles.saveBtnText}>Guardar</Text>
+            <Text style={styles.saveBtnText}>{isEditing ? "Atualizar" : "Guardar"}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -614,6 +866,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+    flex: 1,
   },
   catBadge: {
     width: 36,
@@ -626,8 +879,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "800" as const,
+    flex: 1,
   },
   closeBtn: {
     width: 36,
@@ -643,17 +897,73 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
     paddingBottom: 40,
+    gap: 16,
+  },
+  dayPartSection: {
+    gap: 12,
+  },
+  dayPartToggleRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  dayPartChip: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: theme.cream,
+    borderWidth: 1.5,
+    borderColor: theme.sand,
+  },
+  dayPartEmoji: {
+    fontSize: 16,
+  },
+  dayPartLabel: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: theme.darkBrown,
+  },
+  dayPartLabelActive: {
+    color: theme.white,
+  },
+  exactTimeToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingVertical: 4,
+  },
+  exactTimeToggleText: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.taupe,
+  },
+  timeFieldsRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  timeFieldWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  timeFieldLabel: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: theme.taupe,
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.5,
   },
   timeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     backgroundColor: theme.cream,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 4,
-    marginBottom: 20,
-    alignSelf: "flex-start",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 2,
     borderWidth: 1,
     borderColor: theme.sand,
   },
@@ -661,7 +971,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700" as const,
     color: theme.deepBrown,
-    minWidth: 60,
+    minWidth: 50,
     paddingVertical: 10,
   },
   formSection: {
@@ -697,8 +1007,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 16,
-    marginTop: 8,
+    paddingVertical: 12,
   },
   deepToggleText: {
     fontSize: 14,
@@ -720,6 +1029,23 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.sand,
     backgroundColor: theme.marble,
+    gap: 10,
+  },
+  deleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: theme.errorLight,
+    borderWidth: 1,
+    borderColor: theme.error,
+  },
+  deleteBtnText: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: theme.error,
   },
   saveBtn: {
     borderRadius: 16,
@@ -733,6 +1059,36 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700" as const,
     color: theme.white,
+  },
+  contextSection: {
+    gap: 8,
+  },
+  contextRow: {
+    gap: 6,
+  },
+  contextLabel: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: theme.taupe,
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.5,
+  },
+  contextChipsRow: {
+    gap: 6,
+    paddingRight: 8,
+  },
+  contextChip: {
+    backgroundColor: theme.cream,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  contextChipText: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: theme.darkBrown,
   },
   emotionGrid: {
     flexDirection: "row",

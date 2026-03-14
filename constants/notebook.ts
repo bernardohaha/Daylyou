@@ -100,3 +100,92 @@ export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: str
   habits: { color: "#5A9E8F", colorLight: "#DFF0EC", emoji: "⚡" },
   activities: { color: "#8B6EC4", colorLight: "#EDE4F5", emoji: "🎯" },
 };
+
+export const CONVERSATIONAL_LABELS: Record<string, {
+  modalTitle: string;
+  timelinePrefix: (title: string, mediaType?: string) => string;
+}> = {
+  mood: {
+    modalTitle: "Como te sentiste?",
+    timelinePrefix: (title: string) => `Senti-me ${title.toLowerCase()}...`,
+  },
+  social: {
+    modalTitle: "Com quem estiveste?",
+    timelinePrefix: (title: string) => `Estive com ${title}`,
+  },
+  local: {
+    modalTitle: "Onde foste?",
+    timelinePrefix: (title: string) => `Fui a ${title}`,
+  },
+  media: {
+    modalTitle: "O que viste/ouviste/leste?",
+    timelinePrefix: (title: string, mediaType?: string) => {
+      switch (mediaType) {
+        case "movie": return `Vi o filme ${title}`;
+        case "series": return `Assisti a ${title}`;
+        case "podcast": return `Ouvi o podcast ${title}`;
+        case "book": return `Li ${title}`;
+        default: return `Vi ${title}`;
+      }
+    },
+  },
+  habits: {
+    modalTitle: "O que completaste?",
+    timelinePrefix: (title: string) => `Completei ${title}`,
+  },
+  activities: {
+    modalTitle: "O que fizeste?",
+    timelinePrefix: (title: string) => `Fui ${title.toLowerCase()}`,
+  },
+};
+
+export const DAY_BLOCK_CONFIG = {
+  morning: {
+    key: "morning" as const,
+    label: "Manhã",
+    emoji: "☀️",
+    hours: [5, 13],
+    bg: "#FFF8E7",
+    bgDark: "#F5EDD4",
+    accent: "#D4A04A",
+    emptyCta: "Como dormiste esta noite?",
+  },
+  afternoon: {
+    key: "afternoon" as const,
+    label: "Tarde",
+    emoji: "🌤️",
+    hours: [13, 21],
+    bg: "#EDF5EE",
+    bgDark: "#D8EBDA",
+    accent: "#6A9E7E",
+    emptyCta: "O que fizeste hoje?",
+  },
+  night: {
+    key: "night" as const,
+    label: "Noite",
+    emoji: "🌙",
+    hours: [21, 5],
+    bg: "#E8EDF5",
+    bgDark: "#D4DCF0",
+    accent: "#6A7EC4",
+    emptyCta: "Como foi o teu dia?",
+  },
+};
+
+export const BLOCK_SUGGESTIONS = {
+  morning: [
+    { emoji: "😴", text: "Como dormiste?", category: "mood" as const, matchCategory: "mood" },
+    { emoji: "🥐", text: "Pequeno-almoço?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "🌤️", text: "Como te sentes?", category: "mood" as const, matchCategory: "mood" },
+  ],
+  afternoon: [
+    { emoji: "🍽️", text: "O que almoçaste?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "🎯", text: "O que fizeste?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "👥", text: "Com quem estiveste?", category: "social" as const, matchCategory: "social" },
+  ],
+  night: [
+    { emoji: "🍽️", text: "O que jantaste?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "🎬", text: "O que viste/ouviste?", category: "media" as const, matchCategory: "media" },
+    { emoji: "🌙", text: "Como foi o teu dia?", category: "mood" as const, matchCategory: "mood" },
+  ],
+};

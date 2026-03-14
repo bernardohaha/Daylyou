@@ -57,14 +57,19 @@ export interface SocialEntry {
 
 export type TimelineCategory = 'mood' | 'social' | 'local' | 'media' | 'habits' | 'activities';
 
+export type DayPart = 'morning' | 'afternoon' | 'night';
+
 export interface TimelineEntry {
   id: string;
   category: TimelineCategory;
   time: string;
+  endTime?: string;
+  dayPart?: DayPart;
   title: string;
   subtitle?: string;
   emoji?: string;
   isKeyMoment?: boolean;
+  isHighlight?: boolean;
 }
 
 export interface DailyNotebook {

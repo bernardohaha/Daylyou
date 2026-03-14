@@ -1,83 +1,63 @@
-# Nova aba "Registo" — Registo rápido com Timeline e Fluxo Guiado
-
+# Timeline em 3 Blocos + Linguagem Conversacional + Edição + Highlights + Sugestões
 
 ## Resumo
-Adicionar uma 4ª aba chamada **Registo** à direita da aba "Hoje", mantendo tudo o que já existe. Esta aba é uma nova experiência de registo diário com menos atrito, timeline visual e fluxo guiado por swipe.
+Implementação das 7 features descritas na aba **Registo**: timeline dividida em blocos Manhã/Tarde/Noite, linguagem conversacional, hora de fim, edição de entradas, highlights ⭐, sugestões rápidas por bloco, e chips de contexto do dia.
 
 ---
 
-## Features
+### Feature 1 — Timeline em 3 Blocos de 8h
+- A timeline é dividida em **Manhã (05h–13h)**, **Tarde (13h–21h)** e **Noite (21h–05h)**
+- Cada bloco tem cor própria: amarelo quente, verde suave, azul escuro
+- Blocos vazios mostram mensagem contextual: "Como dormiste?", "O que fizeste hoje?", "Como foi o teu dia?"
+- Entradas sem hora aparecem no topo do bloco correspondente
+- Entradas com hora aparecem ordenadas cronologicamente dentro do bloco
 
-### Calendário no topo
-- Mini calendário semanal (igual ao da aba Hoje) para navegar rapidamente entre dias
-- Tap num dia anterior para registar nesse dia
+### Feature 2 — Linguagem Conversacional
+- Os cards da timeline usam frases em primeira pessoa em vez de labels genéricos
+  - "Senti-me feliz..." em vez de "Mood: Feliz"
+  - "Vi o filme Interstellar" em vez de "Vi: Interstellar"
+  - "Estive com o João" em vez de "Com João"
+- Os títulos dos modais também mudam: "Como te sentiste?", "Com quem estiveste?", "O que fizeste?", etc.
 
-### Bloco de Categorias Rápidas
-- 6 ícones grandes com label, organizados em grid 3×2:
-  - 🌙 **Mood** (cor lilás/azul)
-  - 👥 **Social** (cor verde)
-  - 📍 **Local** (cor vermelha/coral)
-  - 🎬 **Mídia** (cor âmbar)
-  - ⚡ **Hábito** (cor esmeralda)
-  - 🎯 **Atividades** (cor índigo)
-- Cada categoria tem cor distinta e ícone
-- Botão "Abrir todas" abaixo do grid para iniciar o fluxo guiado
-- Ao tocar numa categoria, abre um **modal de registo rápido**
+### Feature 3 — Hora de Fim + Toggle Manhã/Tarde/Noite
+- No modal de registo, aparece um **toggle de 3 opções**: Manhã / Tarde / Noite (modo rápido sem horas)
+- Campos opcionais de "A que horas começaste?" e "Até que horas?"
+- Na timeline: entradas sem hora mostram apenas o bloco; com início mostram "14h"; com início e fim mostram "14h → 16h"
 
-### Modais de Registo Rápido
-- Ao clicar numa categoria, abre modal com o essencial mínimo (ex: Mídia → pesquisa título + nota 1-5)
-- Toggle "Aprofundar" no modal que expande campos extra (ex: Mídia → Com quem, Onde, Horas, Atuação, Plot twist, comentário)
-- Campo **Hora** em cada registo para posicionar na timeline
-- Guardar fecha o modal e adiciona à timeline
+### Feature 4 — Editar Bloco ao Clicar
+- Ao tocar num card da timeline, abre o modal pré-preenchido com os dados da entrada
+- O modal detecta se é criação ou edição
+- Em modo edição, aparece botão **"Eliminar"** vermelho no footer (com confirmação)
+- Guardar atualiza a entrada existente em vez de criar uma nova
 
-### Fluxo Guiado (Swipe)
-- Ao clicar em "Registar o dia", abre um carrossel horizontal em fullscreen
-- Cada ecrã é uma categoria (Mood → Hábitos → Social → Mídia → Local → Atividades)
-- Swipe para avançar entre categorias
-- Barra de progresso no topo mostra em que passo estás
-- Podes saltar categorias com swipe
+### Feature 5 — Highlight do Dia ⭐
+- Cada card tem uma **estrela** no canto superior direito
+- Ao tocar, a entrada fica marcada como destaque (borda da cor da categoria)
+- **Máximo 3 highlights por dia** — ao tentar mais, aparece aviso
+- Os highlights aparecem em destaque no resumo do dia
 
-### Timeline Vertical
-- Abaixo do bloco de categorias, timeline cronológica do dia
-- Eventos mais recentes no topo
-- Cada bloco tem: hora, ícone da categoria, título, cor de fundo da categoria
-- Ao adicionar um novo registo, aparece no topo com animação suave
-- Visual tipo linha vertical com pontos nos nós (estilo timeline de app de produtividade)
+### Feature 6 — Sugestões Rápidas por Bloco
+- Abaixo da mensagem de bloco vazio, aparecem **chips horizontais** com sugestões contextuais:
+  - Manhã: "Como dormiste?", "Pequeno-almoço?", "Como te sentes?"
+  - Tarde: "O que almoçaste?", "O que fizeste?", "Com quem estiveste?"
+  - Noite: "O que jantaste?", "O que viste/ouviste?", "Como foi o teu dia?", "Fechar o dia"
+- Chips desaparecem automaticamente quando a categoria correspondente já tem entrada nesse período
 
-### Fechar o Dia
-- Botão "Fechar o dia" no final da timeline
-- Abre ecrã dedicado com animação de transição onde podes:
-  - Escrever um comentário final do dia
-  - Dar a nota do dia (1-5 estrelas)
-  - Selecionar momentos-chave da timeline
-  - Adicionar fotos favoritas
-- Ao confirmar, é gerado o **Daily Notebook** com:
-  - Capa com grid de fotos marcadas como favoritas
-  - Timeline com momentos-chave destacados
-  - Cor de fundo baseada na nota dada (verde = boa, vermelho = má)
+### Feature 7 — Chips de Contexto ("Com quem" / "Onde")
+- Os modais que têm campos "Com quem" e "Onde" mostram **chips com dados já usados hoje**
+- Ex: se registaste "Café com João", ao abrir outro modal aparece chip "João" para seleção rápida
+- Chips são agregados de todas as entradas do dia (social, media, etc.)
 
 ---
 
-## Design
+### Alterações de dados
+- **TimelineEntry** ganha campos: `dayPart`, `endTime`, `isHighlight`
+- **NotebookProvider** ganha métodos: `updateTimelineEntry`, `deleteTimelineEntry`, `toggleHighlight`
+- **constants/notebook.ts** ganha campos de linguagem conversacional por categoria
+- Novo utilitário **utils/dayContext.ts** para agregar pessoas e locais do dia
 
-- Fundo marble (#FAF6F1) consistente com o resto da app
-- Cards de categoria com cantos arredondados (20px), sombra suave, ícone emoji + label
-- Cada categoria tem cor vibrante mas harmoniosa com o tema warm/earthy
-- Timeline com linha vertical fina (cor sand), nós circulares coloridos por categoria
-- Modais com apresentação "pageSheet" (sobe de baixo), cantos arredondados
-- Carrossel guiado com stepper dots no topo e animação de slide
-- Ecrã de "fechar dia" com gradiente subtil baseado na nota, estrelas grandes, espaço para fotos
-
----
-
-## Ecrãs
-
-1. **Aba Registo** (tab principal) — Calendário + Grid categorias + Timeline + Botão fechar dia
-2. **Modal de registo rápido** — Por categoria, com toggle "Aprofundar"
-3. **Carrossel guiado** — Fullscreen com swipe horizontal entre categorias
-4. **Ecrã Fechar o Dia** — Ecrã dedicado com comentário, nota, momentos-chave, fotos → gera Daily Notebook
-
----
-
-## Ícone da aba
-- Ícone da aba: um ícone de "caneta/escrita" (PenLine do Lucide) para representar o registo
+### Design visual
+- 3 cores de fundo para os blocos: amarelo claro (#FFF8E7), verde suave (#EDF5EE), azul escuro (#E8EDF5)
+- Cards com highlight têm borda subtil da cor da categoria + estrela preenchida
+- Sugestões como chips arredondados com emoji + texto curto, scroll horizontal
+- Toggle Manhã/Tarde/Noite com visual segmentado no topo do modal
