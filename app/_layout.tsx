@@ -4,6 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NotebookProvider } from "@/providers/NotebookProvider";
+import { ProfileProvider } from "@/providers/ProfileProvider";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -34,7 +35,9 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <NotebookProvider>
-          <RootLayoutNav />
+          <ProfileProvider>
+            <RootLayoutNav />
+          </ProfileProvider>
         </NotebookProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>

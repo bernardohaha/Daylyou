@@ -1,82 +1,29 @@
-# Novas categorias + botão "Mais categorias" + toggle "Primeira vez"
-
-## Resumo
-
-Adicionar na aba /registo 4 novas categorias secundárias (Alimentação, Sono, Pensamento, Novidades como tag), um botão para expandir categorias extra, e um toggle universal de "Primeira vez?" em todos os modais.
-
----
+# Redesign da aba Perfil — Dashboard pessoal com insights
 
 ## Features
 
-### 1. Toggle "Primeira vez?" (substitui a categoria Novidades)
-
-- Em **todos os modais** de registo rápido (Mood, Social, Local, Media, Hábitos, Atividades, Alimentação, Sono, Pensamento), aparece um **toggle discreto** no fundo do formulário: **"Primeira vez? ✨"**
-- Quando ativado, a entrada fica marcada com um badge especial na timeline (ex: badge "Novo!" ou ícone ✨)
-- Isto substitui a categoria "Novidades" — em vez de ser uma categoria separada, é uma propriedade de qualquer entrada
-
-### 2. Categoria: Alimentação 🍽️
-
-- Modal com **3 blocos colapsáveis**: Pequeno-almoço, Almoço, Jantar
-- Ao clicar num bloco, faz **dropdown** com:
-  - **Tipo**: Caseiro, Restaurante, Fast Food, Restos (chips de seleção única)
-  - **Líquidos**: Água, Sumo, Álcool (chips de seleção múltipla)
-  - **Sobremesa**: Toggle simples (sim/não)
-  - **Hora** (opcional)
-  - **Local** e **Com quem** — com chips de contexto do dia (pessoas/locais já registados)
-- Modo "Aprofundar": campo de **notas** para descrever a refeição
-- Na timeline, texto conversacional: "Almocei fora" / "Pequeno-almoço caseiro"
-
-### 3. Categoria: Sono 😴
-
-- Modal com:
-  - **Hora de deitar** e **Hora de acordar** (campos de hora)
-  - **Horas dormidas** (calculado automaticamente ou editável)
-  - **Qualidade do sono** (1-5 estrelas)
-- Modo "Aprofundar": notas adicionais
-- Na timeline, texto conversacional: "Dormi 7 horas" / "Acordei às 8h"
-- A **sugestão "Como dormiste?"** no bloco Manhã agora abre o modal de Sono em vez do modal de Mood
-
-### 4. Categoria: Pensamento 💭
-
-- Modal com **4 tipos de pensamento** (chips de seleção):
-  - 💬 Frase
-  - 🗣️ Conversa com alguém
-  - 🎬 Diálogo de filme
-  - 💡 Ideia
-- Campo de **texto livre** para escrever o pensamento
-- **Hora e bloco do dia** opcionais (como nas outras categorias)
-- Na timeline, texto conversacional: "Pensei em..." / "Tive uma ideia..."
-
-### 5. Botão "Mais categorias"
-
-- Aparece entre a grelha de **Registo Rápido** (6 categorias principais) e o botão **"Registar o dia"**
-- Texto: **"+ Mais categorias"**
-- Ao clicar, a grelha **expande com animação suave** mostrando as categorias extra:
-  - 🍽️ Alimentação
-  - 😴 Sono
-  - 💭 Pensamento
-- As categorias extra aparecem numa nova fileira na mesma grelha, com o mesmo estilo visual
-
----
+- **Header com avatar emoji** — Toca no avatar para escolher um emoji que te representa; mostra o teu nome (editável), streak de dias consecutivos e total de entradas
+- **Toggle Semana / Mês** — Alterna entre visão semanal e mensal; todos os insights e números atualizam-se em conformidade
+- **Bloco de Estatísticas** — 3 cartões com notebooks registados, total de entradas e streak atual
+- **Insight: Hábitos** — Barra de progresso por hábito mostrando % de conclusão no período; frase contextual tipo "Completaste 72% dos hábitos esta semana"; melhor streak visível
+- **Insight: Multimédia** — Contagem por tipo (filmes, séries, podcasts, livros) no período; destaque do item com melhor nota
+- **Insight: Social** — Top 3 pessoas com quem mais estiveste no período; contagem de interações
+- **Insight: Novidades** — Contagem de novas experiências no período, agrupadas por categoria; frase motivacional tipo "Experimentaste 5 coisas novas este mês"
+- **Highlights com feed de memórias** — Contadores de momentos favoritos (⭐) e dias fechados no período; botão "Ver memórias" que abre lista cronológica dos momentos marcados como highlight e dos dias fechados
 
 ## Design
 
-- Os novos modais seguem o **mesmo padrão visual** dos existentes (header colorido, toggle Manhã/Tarde/Noite, botão Aprofundar)
-- Cada nova categoria tem a sua **cor distinta**:
-  - Alimentação: tom laranja-terra
-  - Sono: tom azul-lavanda
-  - Pensamento: tom verde-salva
-- O botão "Mais categorias" é discreto, com ícone de seta para baixo que roda ao expandir
-- Os blocos de refeição (Pequeno-almoço, Almoço, Jantar) são **acordeões** com ícone de dropdown
-- O toggle "Primeira vez?" é um switch pequeno e elegante com emoji ✨
+- Scroll vertical com fundo creme/marble consistente com a app
+- Header com avatar circular grande (emoji seleccionável via modal), nome editável e badges de streak/entradas
+- Toggle semana/mês como pill selector elegante no topo, com cores quentes (castanho/dourado)
+- Cada bloco de insight é um cartão arredondado com ícone da categoria, mini gráfico simplificado (barras ou contadores visuais) e frase conversacional por baixo
+- Blocos de insight usam as cores já definidas por categoria (azul para mood, verde para social, dourado para media, etc.)
+- Secção de highlights com fundo ligeiramente diferente, estrelas douradas e cartões de memória com data e texto
+- Micro-interações: pressionar o avatar faz um bounce suave; cartões de insight têm animação de escala ao pressionar
+- Visual limpo, mobile-native, sem aspeto genérico — inspirado em apps como Daylio e Bearable
 
----
+## Ecrãs / Secções
 
-## Alterações de dados
-
-- Nova propriedade `isFirstTime?: boolean` em `TimelineEntry`
-- Novas categorias no tipo `TimelineCategory`: `'food' | 'sleep' | 'thought'`
-- Novos tipos para dados específicos: `FoodEntry`, `SleepEntry`, `ThoughtEntry`
-- Constantes atualizadas com cores, labels conversacionais e sugestões para as novas categorias
-- Sugestão "Como dormiste?" no bloco Manhã passa a abrir categoria `sleep` em vez de `mood`
-
+- **Aba Perfil (scroll principal)** — Header → Toggle → Stats → Insights (Hábitos, Multimédia, Social, Novidades) → Highlights
+- **Modal de seleção de emoji** — Grelha de emojis para escolher o avatar, aparece a partir de baixo
+- **Feed de memórias** — Abre como modal com lista vertical dos highlights e dias fechados no período selecionado, cada um com data, emoji e texto descritivo
