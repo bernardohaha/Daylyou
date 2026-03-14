@@ -205,7 +205,7 @@ export default function MoodPage() {
               <ArrowLeft size={22} color={theme.deepBrown} />
             </TouchableOpacity>
             <View style={styles.headerCenter}>
-              <Text style={styles.headerIcon}>🌙</Text>
+              <Text style={styles.headerIcon}>😁</Text>
               <Text style={styles.headerTitle}>Mood</Text>
             </View>
             <TouchableOpacity style={styles.saveBtn} onPress={handleSave} testID="save">
