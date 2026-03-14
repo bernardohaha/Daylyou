@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState, useRef } from "react";
+import React, { useCallback, useMemo, useState, useRef, ReactNode } from "react";
 import {
   Animated,
   FlatList,
@@ -21,10 +21,15 @@ import {
   ChevronRight,
   X,
   Pencil,
+  Settings,
+  Plus,
+  Trash2,
+  MapPin,
 } from "lucide-react-native";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { useProfile } from "@/providers/ProfileProvider";
+import { DEFAULT_HABITS, EMOTIONS, HABIT_EMOJIS } from "@/constants/notebook";
 import { formatShortDate } from "@/utils/date";
 import {
   getNotebooksForPeriod,
@@ -37,6 +42,7 @@ import {
   computeHighlights,
   HighlightMemory,
 } from "@/utils/insights";
+import { CustomHabit } from "@/types/notebook";
 
 const AVATAR_EMOJIS = [
   "📖", "🌙", "✨", "🦊", "🐻", "🌿", "🌸", "🍂",
@@ -45,18 +51,103 @@ const AVATAR_EMOJIS = [
   "🧠", "💜", "🤍", "🖤", "🩵", "❤️", "🩷", "💛",
 ];
 
+const EMOTION_EMOJIS = [
+  "😊", "😌", "⚡", "🙏", "🔥", "❤️", "🎨", "🤔",
+  "🌅", "😰", "😴", "😢", "😤", "😩", "🥺", "😐",
+  "😲", "🦁", "✨", "🧘", "🥰", "🤩", "😎", "🫠",
+  "💀", "🤗", "😡", "🫣", "🥱", "🤯",
+];
+
+interface SettingsCategory {
+  key: string;
+  label: string;
+  emoji: string;
+  bgColor: string;
+  description: string;
+}
+
+const SETTINGS_CATEGORIES: SettingsCategory[] = [
+  { key: "contacts", label: "Contactos", emoji: "👥", bgColor: "#E4F0E8", description: "Amigos e pessoas" },
+  { key: "locations", label: "Locais", emoji: "📍", bgColor: "#F5E4E1", description: "Locais habituais" },
+  { key: "habits", label: "Hábitos", emoji: "⚡", bgColor: "#DFF0EC", description: "Hábitos diários" },
+  { key: "emotions", label: "Emoções", emoji: "🌙", bgColor: "#E8EBF5", description: "Pills de emoção" },
+];
+
+function getSettingsCount(key: string, settings: { contacts: string[]; locations: string[]; customEmotions: Array<{ label: string; emoji: string }> }, customHabits: CustomHabit[]): string {
+  switch (key) {
+    case "contacts": return `${settings.contacts.length}`;
+    case "locations": return `${settings.locations.length}`;
+    case "habits": return `${DEFAULT_HABITS.length + customHabits.length}`;
+    case "emotions": return `${EMOTIONS.length + settings.customEmotions.length}`;
+    default: return "0";
+  }
+}
+
+interface SettingsListSectionProps {
+  items: string[];
+  emptyText: string;
+  emptyHint: string;
+  onRemove: (item: string) => void;
+  renderItem: (item: string) => ReactNode;
+}
+
+function SettingsListSection({ items, emptyText, emptyHint, onRemove, renderItem }: SettingsListSectionProps) {
+  if (items.length === 0) {
+    return (
+      <View style={styles.settingsEmptyBlock}>
+        <Text style={styles.settingsEmptyText}>{emptyText}</Text>
+        <Text style={styles.settingsEmptyHint}>{emptyHint}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.settingsList}>
+      {items.map((item) => (
+        <View key={item} style={styles.settingsListItem}>
+          {renderItem(item)}
+          <TouchableOpacity
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onRemove(item);
+            }}
+            hitSlop={8}
+          >
+            <Trash2 size={16} color={theme.error} />
+          </TouchableOpacity>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 type Period = "week" | "month";
 
 export default function ProfileTabScreen() {
   const insets = useSafeAreaInsets();
-  const { notebooks, allDates } = useNotebooks();
-  const { profile, updateName, updateAvatar } = useProfile();
+  const { notebooks, allDates, customHabits, addCustomHabit, removeCustomHabit } = useNotebooks();
+  const {
+    profile,
+    settings,
+    updateName,
+    updateAvatar,
+    addContact,
+    removeContact,
+    addLocation,
+    removeLocation,
+    addCustomEmotion,
+    removeCustomEmotion,
+  } = useProfile();
 
   const [period, setPeriod] = useState<Period>("week");
   const [showEmojiModal, setShowEmojiModal] = useState(false);
   const [showMemoriesModal, setShowMemoriesModal] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(profile.name);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsCategory, setSettingsCategory] = useState<string | null>(null);
+  const [newItemInput, setNewItemInput] = useState("");
+  const [newItemEmoji, setNewItemEmoji] = useState("");
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const avatarScale = useRef(new Animated.Value(1)).current;
 
@@ -78,7 +169,7 @@ export default function ProfileTabScreen() {
   const periodLabel = period === "week" ? "esta semana" : "este mês";
 
   const onAvatarPress = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Animated.sequence([
       Animated.spring(avatarScale, { toValue: 1.15, useNativeDriver: true, speed: 40, bounciness: 12 }),
       Animated.spring(avatarScale, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 8 }),
@@ -88,7 +179,7 @@ export default function ProfileTabScreen() {
 
   const selectEmoji = useCallback(
     (emoji: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       updateAvatar(emoji);
       setShowEmojiModal(false);
     },
@@ -130,6 +221,39 @@ export default function ProfileTabScreen() {
       bounciness: 8,
     }).start();
   }, [getCardScale]);
+
+  const handleAddSettingsItem = useCallback(() => {
+    const trimmed = newItemInput.trim();
+    if (!trimmed) return;
+
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    switch (settingsCategory) {
+      case "contacts":
+        addContact(trimmed);
+        break;
+      case "locations":
+        addLocation(trimmed);
+        break;
+      case "habits":
+        addCustomHabit({
+          id: `custom_${Date.now()}`,
+          name: trimmed,
+          icon: newItemEmoji || "✅",
+        });
+        break;
+      case "emotions":
+        addCustomEmotion({
+          label: trimmed,
+          emoji: newItemEmoji || "💫",
+        });
+        break;
+    }
+
+    setNewItemInput("");
+    setNewItemEmoji("");
+    console.log("[Perfil] Added settings item:", settingsCategory, trimmed);
+  }, [newItemInput, newItemEmoji, settingsCategory, addContact, addLocation, addCustomHabit, addCustomEmotion]);
 
   const renderMemoryItem = useCallback(
     ({ item }: { item: HighlightMemory }) => (
@@ -241,7 +365,7 @@ export default function ProfileTabScreen() {
           <Pressable
             onPress={() => {
               setPeriod("week");
-              Haptics.selectionAsync();
+              void Haptics.selectionAsync();
             }}
             style={[
               styles.togglePill,
@@ -260,7 +384,7 @@ export default function ProfileTabScreen() {
           <Pressable
             onPress={() => {
               setPeriod("month");
-              Haptics.selectionAsync();
+              void Haptics.selectionAsync();
             }}
             style={[
               styles.togglePill,
@@ -521,6 +645,47 @@ export default function ProfileTabScreen() {
           </Pressable>
         </Animated.View>
 
+        {/* SETTINGS */}
+        <View style={styles.settingsSection}>
+          <View style={styles.settingsSectionHeader}>
+            <Settings size={18} color={theme.warmBrown} />
+            <Text style={styles.settingsSectionTitle}>Configurações</Text>
+          </View>
+          <Text style={styles.settingsSectionDesc}>
+            Personaliza as categorias e opções do teu diário
+          </Text>
+          <View style={styles.settingsGrid}>
+            {SETTINGS_CATEGORIES.map((cat) => (
+              <TouchableOpacity
+                key={cat.key}
+                style={styles.settingsCard}
+                activeOpacity={0.7}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setSettingsCategory(cat.key);
+                  setShowSettingsModal(true);
+                  setNewItemInput("");
+                  setNewItemEmoji("");
+                  setShowEmojiPicker(false);
+                }}
+                testID={`settings-${cat.key}`}
+              >
+                <View style={[styles.settingsCardIcon, { backgroundColor: cat.bgColor }]}>
+                  <Text style={styles.settingsCardEmoji}>{cat.emoji}</Text>
+                </View>
+                <View style={styles.settingsCardInfo}>
+                  <Text style={styles.settingsCardLabel}>{cat.label}</Text>
+                  <Text style={styles.settingsCardDesc}>{cat.description}</Text>
+                </View>
+                <Text style={styles.settingsCardCount}>
+                  {getSettingsCount(cat.key, settings, customHabits)}
+                </Text>
+                <ChevronRight size={14} color={theme.taupeLight} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         {/* HIGHLIGHTS */}
         <View style={styles.highlightsSection}>
           <Text style={styles.highlightsSectionTitle}>Destaques</Text>
@@ -547,7 +712,7 @@ export default function ProfileTabScreen() {
             <TouchableOpacity
               style={styles.memoriesButton}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 setShowMemoriesModal(true);
               }}
               activeOpacity={0.8}
@@ -594,6 +759,216 @@ export default function ProfileTabScreen() {
         </View>
       </Modal>
 
+      {/* SETTINGS MODAL */}
+      <Modal
+        visible={showSettingsModal}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={() => setShowSettingsModal(false)}
+      >
+        <View style={[styles.settingsModalContainer, { paddingTop: insets.top }]}>
+          <View style={styles.settingsModalHeader}>
+            <TouchableOpacity
+              onPress={() => {
+                setShowSettingsModal(false);
+                setShowEmojiPicker(false);
+              }}
+              style={styles.settingsCloseBtn}
+              hitSlop={12}
+            >
+              <X size={20} color={theme.deepBrown} />
+            </TouchableOpacity>
+            <Text style={styles.settingsModalTitle}>
+              {SETTINGS_CATEGORIES.find((c) => c.key === settingsCategory)?.label ?? "Configurações"}
+            </Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          <ScrollView
+            contentContainerStyle={[styles.settingsModalScroll, { paddingBottom: insets.bottom + 20 }]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {settingsCategory === "contacts" && (
+              <SettingsListSection
+                items={settings.contacts}
+                emptyText="Ainda não adicionaste contactos"
+                emptyHint="Adiciona os nomes dos teus amigos para os associar rapidamente às entradas do dia."
+                onRemove={removeContact}
+                renderItem={(item) => (
+                  <View style={styles.settingsListItemContent}>
+                    <View style={[styles.settingsItemDot, { backgroundColor: "#6A9E7E" }]} />
+                    <Text style={styles.settingsItemText}>{item}</Text>
+                  </View>
+                )}
+              />
+            )}
+
+            {settingsCategory === "locations" && (
+              <SettingsListSection
+                items={settings.locations}
+                emptyText="Ainda não adicionaste locais"
+                emptyHint="Adiciona os teus locais habituais para registo rápido."
+                onRemove={removeLocation}
+                renderItem={(item) => (
+                  <View style={styles.settingsListItemContent}>
+                    <MapPin size={14} color="#C4786A" />
+                    <Text style={styles.settingsItemText}>{item}</Text>
+                  </View>
+                )}
+              />
+            )}
+
+            {settingsCategory === "habits" && (
+              <>
+                <Text style={styles.settingsSubheader}>Hábitos padrão</Text>
+                <View style={styles.settingsChipGrid}>
+                  {DEFAULT_HABITS.map((h) => (
+                    <View key={h.id} style={styles.settingsChipFixed}>
+                      <Text style={styles.settingsChipEmoji}>{h.icon}</Text>
+                      <Text style={styles.settingsChipText}>{h.name}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={[styles.settingsSubheader, { marginTop: 20 }]}>Hábitos personalizados</Text>
+                {customHabits.length === 0 ? (
+                  <View style={styles.settingsEmptyMini}>
+                    <Text style={styles.settingsEmptyHintSmall}>Nenhum hábito personalizado adicionado</Text>
+                  </View>
+                ) : (
+                  <View style={styles.settingsList}>
+                    {customHabits.map((h) => (
+                      <View key={h.id} style={styles.settingsListItem}>
+                        <View style={styles.settingsListItemContent}>
+                          <Text style={styles.settingsItemEmoji}>{h.icon}</Text>
+                          <Text style={styles.settingsItemText}>{h.name}</Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => {
+                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            removeCustomHabit(h.id);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Trash2 size={16} color={theme.error} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+
+            {settingsCategory === "emotions" && (
+              <>
+                <Text style={styles.settingsSubheader}>Emoções padrão</Text>
+                <View style={styles.settingsChipGrid}>
+                  {EMOTIONS.map((e) => (
+                    <View key={e.label} style={styles.settingsChipFixed}>
+                      <Text style={styles.settingsChipEmoji}>{e.emoji}</Text>
+                      <Text style={styles.settingsChipText}>{e.label}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={[styles.settingsSubheader, { marginTop: 20 }]}>Emoções personalizadas</Text>
+                {settings.customEmotions.length === 0 ? (
+                  <View style={styles.settingsEmptyMini}>
+                    <Text style={styles.settingsEmptyHintSmall}>Nenhuma emoção personalizada adicionada</Text>
+                  </View>
+                ) : (
+                  <View style={styles.settingsList}>
+                    {settings.customEmotions.map((e) => (
+                      <View key={e.label} style={styles.settingsListItem}>
+                        <View style={styles.settingsListItemContent}>
+                          <Text style={styles.settingsItemEmoji}>{e.emoji}</Text>
+                          <Text style={styles.settingsItemText}>{e.label}</Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => {
+                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            removeCustomEmotion(e.label);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Trash2 size={16} color={theme.error} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+
+            {settingsCategory && (
+              <View style={styles.addItemSection}>
+                <Text style={styles.addItemLabel}>
+                  {settingsCategory === "contacts" ? "Adicionar contacto" :
+                   settingsCategory === "locations" ? "Adicionar local" :
+                   settingsCategory === "habits" ? "Adicionar hábito" :
+                   "Adicionar emoção"}
+                </Text>
+                <View style={styles.addItemRow}>
+                  {(settingsCategory === "habits" || settingsCategory === "emotions") && (
+                    <TouchableOpacity
+                      style={styles.emojiPickerBtn}
+                      onPress={() => setShowEmojiPicker(!showEmojiPicker)}
+                    >
+                      <Text style={styles.emojiPickerBtnText}>
+                        {newItemEmoji || "😀"}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  <TextInput
+                    style={styles.addItemInput}
+                    placeholder={
+                      settingsCategory === "contacts" ? "Nome do contacto..." :
+                      settingsCategory === "locations" ? "Nome do local..." :
+                      settingsCategory === "habits" ? "Nome do hábito..." :
+                      "Nome da emoção..."
+                    }
+                    placeholderTextColor={theme.taupeLight}
+                    value={newItemInput}
+                    onChangeText={setNewItemInput}
+                    onSubmitEditing={handleAddSettingsItem}
+                    returnKeyType="done"
+                  />
+                  <TouchableOpacity
+                    style={[
+                      styles.addItemBtn,
+                      !newItemInput.trim() && styles.addItemBtnDisabled,
+                    ]}
+                    onPress={handleAddSettingsItem}
+                    disabled={!newItemInput.trim()}
+                  >
+                    <Plus size={18} color={theme.white} />
+                  </TouchableOpacity>
+                </View>
+                {showEmojiPicker && (settingsCategory === "habits" || settingsCategory === "emotions") && (
+                  <View style={styles.emojiPickerGrid}>
+                    {(settingsCategory === "habits" ? HABIT_EMOJIS : EMOTION_EMOJIS).map((emoji) => (
+                      <TouchableOpacity
+                        key={emoji}
+                        style={[
+                          styles.emojiPickerItem,
+                          newItemEmoji === emoji && styles.emojiPickerItemSelected,
+                        ]}
+                        onPress={() => {
+                          setNewItemEmoji(emoji);
+                          setShowEmojiPicker(false);
+                          void Haptics.selectionAsync();
+                        }}
+                      >
+                        <Text style={styles.emojiPickerItemText}>{emoji}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
       {/* MEMORIES MODAL */}
       <Modal
         visible={showMemoriesModal}
@@ -615,7 +990,7 @@ export default function ProfileTabScreen() {
 
           <View style={styles.memoriesToggleRow}>
             <Pressable
-              onPress={() => { setPeriod("week"); Haptics.selectionAsync(); }}
+              onPress={() => { setPeriod("week"); void Haptics.selectionAsync(); }}
               style={[styles.togglePillSmall, period === "week" && styles.togglePillSmallActive]}
             >
               <Text style={[styles.toggleTextSmall, period === "week" && styles.toggleTextSmallActive]}>
@@ -623,7 +998,7 @@ export default function ProfileTabScreen() {
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => { setPeriod("month"); Haptics.selectionAsync(); }}
+              onPress={() => { setPeriod("month"); void Haptics.selectionAsync(); }}
               style={[styles.togglePillSmall, period === "month" && styles.togglePillSmallActive]}
             >
               <Text style={[styles.toggleTextSmall, period === "month" && styles.toggleTextSmallActive]}>
@@ -976,6 +1351,276 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: theme.darkBrown,
     fontWeight: "600" as const,
+  },
+
+  settingsSection: {
+    borderRadius: 24,
+    backgroundColor: theme.white,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: theme.sand,
+    gap: 10,
+  },
+  settingsSectionHeader: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+  },
+  settingsSectionTitle: {
+    fontSize: 17,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+  },
+  settingsSectionDesc: {
+    fontSize: 13,
+    color: theme.taupe,
+    lineHeight: 18,
+  },
+  settingsGrid: {
+    gap: 8,
+    marginTop: 4,
+  },
+  settingsCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    backgroundColor: theme.marbleLight,
+    borderRadius: 16,
+    padding: 14,
+    gap: 12,
+  },
+  settingsCardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  settingsCardEmoji: {
+    fontSize: 20,
+  },
+  settingsCardInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  settingsCardLabel: {
+    fontSize: 15,
+    fontWeight: "600" as const,
+    color: theme.deepBrown,
+  },
+  settingsCardDesc: {
+    fontSize: 12,
+    color: theme.taupe,
+  },
+  settingsCardCount: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: theme.warmBrown,
+    backgroundColor: theme.cream,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 10,
+    overflow: "hidden" as const,
+  },
+
+  settingsModalContainer: {
+    flex: 1,
+    backgroundColor: theme.marble,
+  },
+  settingsModalHeader: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.sand,
+  },
+  settingsCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: theme.cream,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  settingsModalTitle: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+  },
+  settingsModalScroll: {
+    padding: 20,
+    gap: 12,
+  },
+  settingsSubheader: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: theme.darkBrown,
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.5,
+  },
+  settingsChipGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    marginTop: 4,
+  },
+  settingsChipFixed: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    backgroundColor: theme.cream,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    gap: 6,
+  },
+  settingsChipEmoji: {
+    fontSize: 16,
+  },
+  settingsChipText: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: theme.darkBrown,
+  },
+  settingsList: {
+    gap: 6,
+    marginTop: 4,
+  },
+  settingsListItem: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    backgroundColor: theme.white,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  settingsListItemContent: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    flex: 1,
+  },
+  settingsItemDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  settingsItemEmoji: {
+    fontSize: 18,
+  },
+  settingsItemText: {
+    fontSize: 15,
+    fontWeight: "500" as const,
+    color: theme.deepBrown,
+  },
+  settingsEmptyBlock: {
+    alignItems: "center" as const,
+    paddingVertical: 28,
+    gap: 8,
+  },
+  settingsEmptyText: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: theme.darkBrown,
+  },
+  settingsEmptyHint: {
+    fontSize: 13,
+    color: theme.taupe,
+    textAlign: "center" as const,
+    lineHeight: 19,
+    paddingHorizontal: 16,
+  },
+  settingsEmptyMini: {
+    paddingVertical: 16,
+    alignItems: "center" as const,
+  },
+  settingsEmptyHintSmall: {
+    fontSize: 13,
+    color: theme.taupe,
+    fontStyle: "italic" as const,
+  },
+
+  addItemSection: {
+    marginTop: 16,
+    backgroundColor: theme.white,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: theme.sand,
+    gap: 10,
+  },
+  addItemLabel: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+  },
+  addItemRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+  },
+  addItemInput: {
+    flex: 1,
+    height: 44,
+    backgroundColor: theme.marbleLight,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: theme.deepBrown,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  addItemBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: theme.warmBrown,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  addItemBtnDisabled: {
+    opacity: 0.4,
+  },
+  emojiPickerBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: theme.cream,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  emojiPickerBtnText: {
+    fontSize: 22,
+  },
+  emojiPickerGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 6,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: theme.marbleDark,
+  },
+  emojiPickerItem: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: theme.marbleLight,
+  },
+  emojiPickerItemSelected: {
+    backgroundColor: theme.cream,
+    borderWidth: 2,
+    borderColor: theme.warmBrown,
+  },
+  emojiPickerItemText: {
+    fontSize: 20,
   },
 
   highlightsSection: {
