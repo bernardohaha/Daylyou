@@ -202,6 +202,8 @@ export function computeNovidadesInsights(nbs: DailyNotebook[]): NovidadesInsight
   const CATEGORY_ICONS: Record<string, string> = {
     comida: "🍽️", lugar: "📍", atividade: "🎯", pessoa: "👤",
     musica: "🎵", experiencia: "🌟", descoberta: "🔍", hobby: "🎨", outro: "💫",
+    mood: "🌙", social: "👥", local: "📍", media: "🎬",
+    habits: "⚡", activities: "🎯", food: "🍽️", sleep: "😴", thought: "💭",
   };
 
   nbs.forEach((nb) => {
@@ -213,6 +215,19 @@ export function computeNovidadesInsights(nbs: DailyNotebook[]): NovidadesInsight
         existing.count++;
       } else {
         catMap.set(cat, { count: 1, icon: CATEGORY_ICONS[cat] || "💫" });
+      }
+    });
+
+    nb.timeline?.forEach((entry) => {
+      if (entry.isFirstTime) {
+        total++;
+        const cat = entry.category || "outro";
+        const existing = catMap.get(cat);
+        if (existing) {
+          existing.count++;
+        } else {
+          catMap.set(cat, { count: 1, icon: CATEGORY_ICONS[cat] || "✨" });
+        }
       }
     });
   });

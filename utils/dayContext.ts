@@ -28,6 +28,12 @@ export function getPeopleFromDay(notebook: DailyNotebook): string[] {
         if (trimmed) people.add(trimmed);
       });
     }
+    if (t.category === "food" && t.mealData?.withWho) {
+      t.mealData.withWho.split(/[,;&]/).forEach((name) => {
+        const trimmed = name.trim();
+        if (trimmed) people.add(trimmed);
+      });
+    }
   });
 
   console.log("[dayContext] People from day:", Array.from(people));
@@ -54,6 +60,10 @@ export function getLocationsFromDay(notebook: DailyNotebook): string[] {
   notebook.timeline.forEach((t) => {
     if (t.category === "local" && t.title) {
       const trimmed = t.title.trim();
+      if (trimmed) locations.add(trimmed);
+    }
+    if (t.category === "food" && t.mealData?.location) {
+      const trimmed = t.mealData.location.trim();
       if (trimmed) locations.add(trimmed);
     }
   });

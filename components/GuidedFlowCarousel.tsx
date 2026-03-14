@@ -12,18 +12,40 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Switch,
 } from "react-native";
 import { Image } from "expo-image";
-import { X, ChevronRight, Search } from "lucide-react-native";
+import { X, ChevronRight, Search, Clock } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { theme } from "@/constants/colors";
-import { QUICK_CATEGORIES, EMOTIONS, MULTIMEDIA_TYPES } from "@/constants/notebook";
+import {
+  QUICK_CATEGORIES,
+  EXTRA_CATEGORIES,
+  EMOTIONS,
+  MULTIMEDIA_TYPES,
+  MEAL_TYPES,
+  FOOD_TYPES,
+  LIQUID_TYPES,
+  THOUGHT_TYPES,
+} from "@/constants/notebook";
 import { useNotebooks } from "@/providers/NotebookProvider";
-import { TimelineEntry, TimelineCategory, MultimediaEntry } from "@/types/notebook";
+import {
+  TimelineEntry,
+  TimelineCategory,
+  MultimediaEntry,
+  MealType,
+  MealEntry,
+  FoodType,
+  LiquidType,
+  SleepData,
+  ThoughtType,
+} from "@/types/notebook";
 import RatingStars from "@/components/RatingStars";
 import EmotionPill from "@/components/EmotionPill";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
+
+const ALL_GUIDED_CATEGORIES = [...QUICK_CATEGORIES, ...EXTRA_CATEGORIES];
 
 interface GuidedFlowCarouselProps {
   visible: boolean;
@@ -60,7 +82,7 @@ export default function GuidedFlowCarousel({
   const { updateMood, toggleHabit, addMultimedia, addSocial, addTimelineEntry, getOrCreateNotebook } = useNotebooks();
   const scrollRef = useRef<ScrollView>(null);
   const [currentStep, setCurrentStep] = useState(0);
-  const totalSteps = QUICK_CATEGORIES.length;
+  const totalSteps = ALL_GUIDED_CATEGORIES.length;
 
   const [moodEmotions, setMoodEmotions] = useState<string[]>([]);
   const [moodNote, setMoodNote] = useState("");
@@ -82,6 +104,20 @@ export default function GuidedFlowCarousel({
   const [habitToggles, setHabitToggles] = useState<Record<string, boolean>>({});
 
   const [activityTitle, setActivityTitle] = useState("");
+
+  const [expandedMeal, setExpandedMeal] = useState<MealType | null>(null);
+  const [meals, setMeals] = useState<Record<MealType, Partial<MealEntry>>>({
+    breakfast: { meal: "breakfast", liquids: [], hasDessert: false },
+    lunch: { meal: "lunch", liquids: [], hasDessert: false },
+    dinner: { meal: "dinner", liquids: [], hasDessert: false },
+  });
+
+  const [sleepBedTime, setSleepBedTime] = useState("");
+  const [sleepWakeTime, setSleepWakeTime] = useState("");
+  const [sleepQuality, setSleepQuality] = useState(0);
+
+  const [thoughtType, setThoughtType] = useState<ThoughtType>("frase");
+  const [thoughtText, setThoughtText] = useState("");
 
   const nb = useMemo(() => getOrCreateNotebook(date), [date, getOrCreateNotebook]);
 
@@ -155,6 +191,23 @@ export default function GuidedFlowCarousel({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, []);
 
+  const updateMealField = useCallback(<K extends keyof MealEntry>(meal: MealType, field: K, value: MealEntry[K]) => {
+    setMeals((prev) => ({
+      ...prev,
+      [meal]: { ...prev[meal], [field]: value },
+    }));
+  }, []);
+
+  const toggleMealLiquid = useCallback((meal: MealType, liquid: LiquidType) => {
+    setMeals((prev) => {
+      const current = prev[meal].liquids || [];
+      const updated = current.includes(liquid)
+        ? current.filter((l) => l !== liquid)
+        : [...current, liquid];
+      return { ...prev, [meal]: { ...prev[meal], liquids: updated } };
+    });
+  }, []);
+
   const resetAll = useCallback(() => {
     setCurrentStep(0);
     setMoodEmotions([]);
@@ -170,6 +223,17 @@ export default function GuidedFlowCarousel({
     setShowResults(false);
     setHabitToggles({});
     setActivityTitle("");
+    setExpandedMeal(null);
+    setMeals({
+      breakfast: { meal: "breakfast", liquids: [], hasDessert: false },
+      lunch: { meal: "lunch", liquids: [], hasDessert: false },
+      dinner: { meal: "dinner", liquids: [], hasDessert: false },
+    });
+    setSleepBedTime("");
+    setSleepWakeTime("");
+    setSleepQuality(0);
+    setThoughtType("frase");
+    setThoughtText("");
     progressAnim.setValue(0);
   }, [progressAnim]);
 
@@ -219,6 +283,76 @@ export default function GuidedFlowCarousel({
       entries.push({ id: `g_activities_${Date.now()}`, category: "activities" as TimelineCategory, time: now, title: activityTitle.trim(), emoji: "🎯" });
     }
 
+    const filledMeal = Object.values(meals).find((m) => m.foodType);
+    if (filledMeal) {
+      const mealLabel = MEAL_TYPES.find((m) => m.key === filledMeal.meal)?.label ?? "";
+      const foodTypeLabel = FOOD_TYPES.find((f) => f.key === filledMeal.foodType)?.label?.toLowerCase() ?? "";
+      let foodTitle = "";
+      if (filledMeal.foodType === "restaurante" || filledMeal.foodType === "fastfood") {
+        foodTitle = `${mealLabel} fora`;
+      } else {
+        foodTitle = `${mealLabel} ${foodTypeLabel}`;
+      }
+      const mealEmoji = MEAL_TYPES.find((m) => m.key === filledMeal.meal)?.emoji;
+      const mealData: MealEntry = {
+        meal: filledMeal.meal as MealType,
+        foodType: filledMeal.foodType as FoodType,
+        liquids: (filledMeal.liquids || []) as LiquidType[],
+        hasDessert: filledMeal.hasDessert || false,
+      };
+      entries.push({
+        id: `g_food_${Date.now()}`,
+        category: "food" as TimelineCategory,
+        time: now,
+        title: foodTitle,
+        emoji: mealEmoji,
+        mealData,
+      });
+    }
+
+    if (sleepQuality > 0) {
+      let sleepTitle = "Sono registado";
+      if (sleepBedTime && sleepWakeTime) {
+        const [bh, bm] = sleepBedTime.split(":").map(Number);
+        const [wh, wm] = sleepWakeTime.split(":").map(Number);
+        if (!isNaN(bh) && !isNaN(bm) && !isNaN(wh) && !isNaN(wm)) {
+          let bedMins = bh * 60 + bm;
+          let wakeMins = wh * 60 + wm;
+          if (wakeMins <= bedMins) wakeMins += 24 * 60;
+          const hrs = Math.round(((wakeMins - bedMins) / 60) * 10) / 10;
+          sleepTitle = `Dormi ${hrs}h`;
+        }
+      }
+      const sleepData: SleepData = {
+        bedTime: sleepBedTime.trim() || undefined,
+        wakeTime: sleepWakeTime.trim() || undefined,
+        quality: sleepQuality,
+      };
+      entries.push({
+        id: `g_sleep_${Date.now()}`,
+        category: "sleep" as TimelineCategory,
+        time: now,
+        title: sleepTitle,
+        subtitle: `${"★".repeat(sleepQuality)}${"☆".repeat(5 - sleepQuality)}`,
+        emoji: "😴",
+        sleepData,
+      });
+    }
+
+    if (thoughtText.trim()) {
+      const typeInfo = THOUGHT_TYPES.find((t) => t.key === thoughtType);
+      const title = thoughtText.trim().length > 40 ? thoughtText.trim().slice(0, 40) + "..." : thoughtText.trim();
+      entries.push({
+        id: `g_thought_${Date.now()}`,
+        category: "thought" as TimelineCategory,
+        time: now,
+        title,
+        subtitle: typeInfo?.label,
+        emoji: typeInfo?.emoji,
+        thoughtData: { type: thoughtType, text: thoughtText.trim() },
+      });
+    }
+
     entries.forEach((e) => addTimelineEntry(date, e));
     onComplete(entries);
     resetAll();
@@ -226,16 +360,98 @@ export default function GuidedFlowCarousel({
   }, [
     date, moodEmotions, moodNote, socialTitle, socialDesc, localTitle,
     mediaType, mediaTitle, mediaRating, mediaPosterUrl, habitToggles, activityTitle,
+    meals, sleepBedTime, sleepWakeTime, sleepQuality, thoughtType, thoughtText,
     updateMood, addSocial, addMultimedia, toggleHabit, addTimelineEntry,
     onComplete, resetAll, onClose,
   ]);
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, totalSteps - 1],
-    outputRange: ["16%", "100%"],
+    outputRange: [`${Math.round(100 / totalSteps)}%`, "100%"],
   });
 
-  const renderStep = (cat: typeof QUICK_CATEGORIES[number], index: number) => {
+  const renderMealBlock = (mealKey: MealType, catColor: string, catColorLight: string) => {
+    const mealInfo = MEAL_TYPES.find((m) => m.key === mealKey);
+    const mealState = meals[mealKey];
+    const isExpanded = expandedMeal === mealKey;
+
+    return (
+      <View key={mealKey} style={styles.mealBlock}>
+        <TouchableOpacity
+          style={[styles.mealHeader, isExpanded && { backgroundColor: catColorLight }]}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setExpandedMeal(isExpanded ? null : mealKey);
+          }}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.mealEmoji}>{mealInfo?.emoji}</Text>
+          <Text style={styles.mealLabel}>{mealInfo?.label}</Text>
+          {mealState.foodType && (
+            <View style={[styles.mealFilledBadge, { backgroundColor: catColor }]}>
+              <Text style={styles.mealFilledText}>✓</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        {isExpanded && (
+          <View style={styles.mealContent}>
+            <Text style={styles.mealSubLabel}>Tipo</Text>
+            <View style={styles.chipsRow}>
+              {FOOD_TYPES.map((ft) => {
+                const isActive = mealState.foodType === ft.key;
+                return (
+                  <TouchableOpacity
+                    key={ft.key}
+                    style={[styles.chip, isActive && { backgroundColor: catColor, borderColor: catColor }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      updateMealField(mealKey, "foodType", isActive ? undefined : ft.key);
+                    }}
+                  >
+                    <Text style={styles.chipEmoji}>{ft.emoji}</Text>
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{ft.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.mealSubLabel}>Líquidos</Text>
+            <View style={styles.chipsRow}>
+              {LIQUID_TYPES.map((lt) => {
+                const isActive = (mealState.liquids || []).includes(lt.key);
+                return (
+                  <TouchableOpacity
+                    key={lt.key}
+                    style={[styles.chip, isActive && { backgroundColor: catColor, borderColor: catColor }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      toggleMealLiquid(mealKey, lt.key);
+                    }}
+                  >
+                    <Text style={styles.chipEmoji}>{lt.emoji}</Text>
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{lt.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.dessertRow}>
+              <Text style={styles.mealSubLabel}>Sobremesa</Text>
+              <Switch
+                value={mealState.hasDessert || false}
+                onValueChange={(val) => updateMealField(mealKey, "hasDessert", val)}
+                trackColor={{ false: theme.sand, true: catColorLight }}
+                thumbColor={mealState.hasDessert ? catColor : theme.sandDark}
+              />
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderStep = (cat: typeof ALL_GUIDED_CATEGORIES[number], index: number) => {
     return (
       <View key={cat.key} style={[styles.stepContainer, { width: SCREEN_WIDTH }]}>
         <ScrollView
@@ -279,7 +495,7 @@ export default function GuidedFlowCarousel({
 
             {cat.key === "social" && (
               <>
-                <Text style={styles.stepLabel}>Momento social</Text>
+                <Text style={styles.stepLabel}>Com quem estiveste?</Text>
                 <TextInput
                   style={styles.stepInput}
                   value={socialTitle}
@@ -301,7 +517,7 @@ export default function GuidedFlowCarousel({
 
             {cat.key === "local" && (
               <>
-                <Text style={styles.stepLabel}>Foste a algum sítio novo?</Text>
+                <Text style={styles.stepLabel}>Foste a algum sítio?</Text>
                 <TextInput
                   style={styles.stepInput}
                   value={localTitle}
@@ -401,6 +617,95 @@ export default function GuidedFlowCarousel({
                 />
               </>
             )}
+
+            {cat.key === "food" && (
+              <>
+                <Text style={styles.stepLabel}>O que comeste?</Text>
+                {(["breakfast", "lunch", "dinner"] as MealType[]).map((m) =>
+                  renderMealBlock(m, cat.color, cat.colorLight)
+                )}
+              </>
+            )}
+
+            {cat.key === "sleep" && (
+              <>
+                <Text style={styles.stepLabel}>Como dormiste?</Text>
+                <View style={styles.sleepTimeRow}>
+                  <View style={styles.sleepTimeBlock}>
+                    <Text style={styles.sleepTimeLabel}>🌙 Deitei-me</Text>
+                    <View style={styles.timeRow}>
+                      <Clock size={14} color={theme.taupe} />
+                      <TextInput
+                        style={styles.timeInput}
+                        value={sleepBedTime}
+                        onChangeText={setSleepBedTime}
+                        placeholder="23:30"
+                        placeholderTextColor={theme.taupeLight}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.sleepTimeBlock}>
+                    <Text style={styles.sleepTimeLabel}>☀️ Acordei</Text>
+                    <View style={styles.timeRow}>
+                      <Clock size={14} color={theme.taupe} />
+                      <TextInput
+                        style={styles.timeInput}
+                        value={sleepWakeTime}
+                        onChangeText={setSleepWakeTime}
+                        placeholder="07:30"
+                        placeholderTextColor={theme.taupeLight}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
+                  </View>
+                </View>
+                <View style={styles.ratingRow}>
+                  <Text style={styles.ratingLabel}>Qualidade</Text>
+                  <RatingStars rating={sleepQuality} onRate={setSleepQuality} size={26} />
+                </View>
+              </>
+            )}
+
+            {cat.key === "thought" && (
+              <>
+                <Text style={styles.stepLabel}>Algum pensamento?</Text>
+                <View style={styles.chipsRow}>
+                  {THOUGHT_TYPES.map((tt) => {
+                    const isActive = thoughtType === tt.key;
+                    return (
+                      <TouchableOpacity
+                        key={tt.key}
+                        style={[styles.chip, isActive && { backgroundColor: cat.color, borderColor: cat.color }]}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setThoughtType(tt.key);
+                        }}
+                      >
+                        <Text style={styles.chipEmoji}>{tt.emoji}</Text>
+                        <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{tt.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <TextInput
+                  style={[styles.stepInput, styles.stepTextArea]}
+                  value={thoughtText}
+                  onChangeText={setThoughtText}
+                  placeholder={
+                    thoughtType === "frase" ? "Escreve a frase..." :
+                    thoughtType === "conversa" ? "Com quem e o que disseram..." :
+                    thoughtType === "dialogo_filme" ? "O diálogo que te marcou..." :
+                    "Descreve a tua ideia..."
+                  }
+                  placeholderTextColor={theme.taupeLight}
+                  multiline
+                  textAlignVertical="top"
+                />
+              </>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -443,16 +748,16 @@ export default function GuidedFlowCarousel({
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
         >
-          {QUICK_CATEGORIES.map((cat, idx) => renderStep(cat, idx))}
+          {ALL_GUIDED_CATEGORIES.map((cat, idx) => renderStep(cat, idx))}
         </ScrollView>
 
         <View style={styles.dotsRow}>
-          {QUICK_CATEGORIES.map((cat, idx) => (
+          {ALL_GUIDED_CATEGORIES.map((cat, idx) => (
             <View
               key={cat.key}
               style={[
                 styles.dot,
-                idx === currentStep && { backgroundColor: QUICK_CATEGORIES[currentStep].color, width: 20 },
+                idx === currentStep && { backgroundColor: ALL_GUIDED_CATEGORIES[currentStep].color, width: 16 },
               ]}
             />
           ))}
@@ -710,14 +1015,127 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     paddingBottom: 40,
     paddingTop: 12,
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: theme.sandDark,
+  },
+  mealBlock: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.sand,
+    overflow: "hidden",
+    backgroundColor: theme.white,
+  },
+  mealHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  mealEmoji: {
+    fontSize: 20,
+  },
+  mealLabel: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+    flex: 1,
+  },
+  mealFilledBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mealFilledText: {
+    fontSize: 12,
+    color: theme.white,
+    fontWeight: "700" as const,
+  },
+  mealContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: theme.sand,
+    paddingTop: 12,
+  },
+  mealSubLabel: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: theme.taupe,
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.5,
+  },
+  chipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: theme.cream,
+    borderWidth: 1.5,
+    borderColor: theme.sand,
+  },
+  chipEmoji: {
+    fontSize: 14,
+  },
+  chipLabel: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.darkBrown,
+  },
+  chipLabelActive: {
+    color: theme.white,
+  },
+  dessertRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  sleepTimeRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  sleepTimeBlock: {
+    flex: 1,
+    gap: 6,
+  },
+  sleepTimeLabel: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.darkBrown,
+  },
+  timeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: theme.cream,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  timeInput: {
+    fontSize: 16,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+    minWidth: 50,
+    paddingVertical: 10,
   },
 });
