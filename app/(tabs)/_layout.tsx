@@ -1,6 +1,6 @@
 import React from "react";
 import { Tabs } from "expo-router";
-import { BookMarked, UserRound, BookOpenText, PenLine } from "lucide-react-native";
+import { BookMarked, UserRound, PenLine } from "lucide-react-native";
 import { theme } from "@/constants/colors";
 
 export default function TabsLayout() {
@@ -22,14 +22,6 @@ export default function TabsLayout() {
         options={{
           tabBarIcon: ({ color, focused }) => (
             <UserRound color={color} size={22} strokeWidth={focused ? 2.4 : 2} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="hoje"
-        options={{
-          tabBarIcon: ({ color, focused }) => (
-            <BookOpenText color={color} size={24} strokeWidth={focused ? 2.4 : 2} />
           ),
         }}
       />

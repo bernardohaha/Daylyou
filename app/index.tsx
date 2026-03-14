@@ -2,5 +2,5 @@ import React from "react";
 import { Redirect } from "expo-router";
 
 export default function IndexScreen() {
-  return <Redirect href="/hoje" />;
+  return <Redirect href="/registo" />;
 }
