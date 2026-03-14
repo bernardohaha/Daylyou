@@ -12,12 +12,13 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { BookOpen, ListChecks, Star } from "lucide-react-native";
+import { BookOpen, ListChecks, Star, ChevronDown } from "lucide-react-native";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { getTodayKey, isToday } from "@/utils/date";
 import {
   QUICK_CATEGORIES,
+  EXTRA_CATEGORIES,
   CATEGORY_COLOR_MAP,
   DAY_BLOCK_CONFIG,
   BLOCK_SUGGESTIONS,
@@ -78,6 +79,8 @@ export default function RegistoTabScreen() {
   const [showQuickModal, setShowQuickModal] = useState(false);
   const [showGuidedFlow, setShowGuidedFlow] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimelineEntry | null>(null);
+  const [showExtraCats, setShowExtraCats] = useState(false);
+  const extraCatsAnim = useRef(new Animated.Value(0)).current;
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const timelineAnimations = useRef<Record<string, Animated.Value>>({});
@@ -202,9 +205,18 @@ export default function RegistoTabScreen() {
     return timelineAnimations.current[id];
   };
 
+  const handleToggleExtraCats = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const toValue = showExtraCats ? 0 : 1;
+    setShowExtraCats(!showExtraCats);
+    Animated.spring(extraCatsAnim, { toValue, useNativeDriver: false, tension: 65, friction: 12 }).start();
+  }, [showExtraCats, extraCatsAnim]);
+
   const isSuggestionFilled = useCallback((matchCategory: string, blockKey: BlockKey): boolean => {
     return blockEntries[blockKey].some((e) => e.category === matchCategory);
   }, [blockEntries]);
+
+  const ALL_CATEGORIES = useMemo(() => [...QUICK_CATEGORIES, ...EXTRA_CATEGORIES], []);
 
   const renderTimelineCard = (entry: TimelineEntry) => {
     const catColors = CATEGORY_COLOR_MAP[entry.category];
@@ -250,7 +262,14 @@ export default function RegistoTabScreen() {
           testID={`timeline-entry-${entry.id}`}
         >
           <View style={styles.timelineCardHeader}>
-            <Text style={styles.timelineTitle} numberOfLines={2}>{convTitle}</Text>
+            <View style={styles.timelineTitleRow}>
+              <Text style={styles.timelineTitle} numberOfLines={2}>{convTitle}</Text>
+              {entry.isFirstTime && (
+                <View style={styles.firstTimeBadge}>
+                  <Text style={styles.firstTimeBadgeText}>✨ Novo</Text>
+                </View>
+              )}
+            </View>
             <TouchableOpacity
               style={styles.highlightBtn}
               onPress={() => handleToggleHighlight(entry.id)}
@@ -268,7 +287,7 @@ export default function RegistoTabScreen() {
           )}
           <View style={[styles.timelineCatTag, { backgroundColor: catColors?.colorLight ?? theme.cream }]}>
             <Text style={[styles.timelineCatTagText, { color: catColors?.color ?? theme.warmBrown }]}>
-              {QUICK_CATEGORIES.find((c) => c.key === entry.category)?.label ?? entry.category}
+              {ALL_CATEGORIES.find((c) => c.key === entry.category)?.label ?? entry.category}
             </Text>
           </View>
         </TouchableOpacity>
@@ -391,6 +410,46 @@ export default function RegistoTabScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+
+            <TouchableOpacity
+              style={styles.moreBtn}
+              onPress={handleToggleExtraCats}
+              activeOpacity={0.7}
+              testID="toggle-extra-cats"
+            >
+              <Animated.View style={{
+                transform: [{ rotate: extraCatsAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }],
+              }}>
+                <ChevronDown size={16} color={theme.warmBrown} />
+              </Animated.View>
+              <Text style={styles.moreBtnText}>{showExtraCats ? "Menos categorias" : "+ Mais categorias"}</Text>
+            </TouchableOpacity>
+
+            <Animated.View style={[
+              styles.extraCatsWrap,
+              {
+                maxHeight: extraCatsAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 200] }),
+                opacity: extraCatsAnim,
+              },
+            ]}>
+              <View style={styles.categoriesGrid}>
+                {EXTRA_CATEGORIES.map((cat) => (
+                  <TouchableOpacity
+                    key={cat.key}
+                    style={[styles.categoryCard, { borderColor: cat.colorLight }]}
+                    onPress={() => handleCategoryPress(cat.key)}
+                    activeOpacity={0.7}
+                    testID={`quick-cat-${cat.key}`}
+                  >
+                    <View style={[styles.categoryIconWrap, { backgroundColor: cat.colorLight }]}>
+                      <Text style={styles.categoryEmoji}>{cat.emoji}</Text>
+                    </View>
+                    <Text style={styles.categoryLabel}>{cat.label}</Text>
+                    <View style={[styles.categoryAccent, { backgroundColor: cat.color }]} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </Animated.View>
 
             <View style={styles.actionRow}>
               <TouchableOpacity
@@ -760,5 +819,41 @@ const styles = StyleSheet.create({
   },
   closeDayBtnTextClosed: {
     color: theme.success,
+  },
+  moreBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+  },
+  moreBtnText: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.warmBrown,
+  },
+  extraCatsWrap: {
+    overflow: "hidden",
+  },
+  timelineTitleRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  firstTimeBadge: {
+    backgroundColor: "#FFF3D4",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#E2D4B0",
+  },
+  firstTimeBadgeText: {
+    fontSize: 9,
+    fontWeight: "700" as const,
+    color: "#D4A04A",
+    letterSpacing: 0.3,
   },
 });

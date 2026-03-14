@@ -92,6 +92,12 @@ export const QUICK_CATEGORIES = [
   { key: "activities" as const, label: "Atividades", emoji: "🎯", color: "#8B6EC4", colorLight: "#EDE4F5" },
 ];
 
+export const EXTRA_CATEGORIES = [
+  { key: "food" as const, label: "Alimentação", emoji: "🍽️", color: "#C4916A", colorLight: "#F5EBE1" },
+  { key: "sleep" as const, label: "Sono", emoji: "😴", color: "#8B7EC4", colorLight: "#EDEAF5" },
+  { key: "thought" as const, label: "Pensamento", emoji: "💭", color: "#7E9E6A", colorLight: "#E8F0E1" },
+];
+
 export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: string; emoji: string }> = {
   mood: { color: "#7B8EC4", colorLight: "#E8EBF5", emoji: "🌙" },
   social: { color: "#6A9E7E", colorLight: "#E4F0E8", emoji: "👥" },
@@ -99,6 +105,9 @@ export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: str
   media: { color: "#C9A04E", colorLight: "#F5EFD8", emoji: "🎬" },
   habits: { color: "#5A9E8F", colorLight: "#DFF0EC", emoji: "⚡" },
   activities: { color: "#8B6EC4", colorLight: "#EDE4F5", emoji: "🎯" },
+  food: { color: "#C4916A", colorLight: "#F5EBE1", emoji: "🍽️" },
+  sleep: { color: "#8B7EC4", colorLight: "#EDEAF5", emoji: "😴" },
+  thought: { color: "#7E9E6A", colorLight: "#E8F0E1", emoji: "💭" },
 };
 
 export const CONVERSATIONAL_LABELS: Record<string, {
@@ -137,6 +146,18 @@ export const CONVERSATIONAL_LABELS: Record<string, {
     modalTitle: "O que fizeste?",
     timelinePrefix: (title: string) => `Fui ${title.toLowerCase()}`,
   },
+  food: {
+    modalTitle: "O que comeste?",
+    timelinePrefix: (title: string) => title,
+  },
+  sleep: {
+    modalTitle: "Como foi o teu sono?",
+    timelinePrefix: (title: string) => title,
+  },
+  thought: {
+    modalTitle: "O que pensaste?",
+    timelinePrefix: (title: string) => `Pensei em ${title.toLowerCase()}...`,
+  },
 };
 
 export const DAY_BLOCK_CONFIG = {
@@ -172,19 +193,45 @@ export const DAY_BLOCK_CONFIG = {
   },
 };
 
+export const MEAL_TYPES = [
+  { key: "breakfast" as const, label: "Pequeno-almoço", emoji: "🥐" },
+  { key: "lunch" as const, label: "Almoço", emoji: "🍝" },
+  { key: "dinner" as const, label: "Jantar", emoji: "🍽️" },
+];
+
+export const FOOD_TYPES = [
+  { key: "caseiro" as const, label: "Caseiro", emoji: "🏠" },
+  { key: "restaurante" as const, label: "Restaurante", emoji: "🍴" },
+  { key: "fastfood" as const, label: "Fast Food", emoji: "🍔" },
+  { key: "restos" as const, label: "Restos", emoji: "📦" },
+];
+
+export const LIQUID_TYPES = [
+  { key: "agua" as const, label: "Água", emoji: "💧" },
+  { key: "sumo" as const, label: "Sumo", emoji: "🧃" },
+  { key: "alcool" as const, label: "Álcool", emoji: "🍷" },
+];
+
+export const THOUGHT_TYPES = [
+  { key: "frase" as const, label: "Frase", emoji: "💬" },
+  { key: "conversa" as const, label: "Conversa", emoji: "🗣️" },
+  { key: "dialogo_filme" as const, label: "Diálogo de filme", emoji: "🎬" },
+  { key: "ideia" as const, label: "Ideia", emoji: "💡" },
+];
+
 export const BLOCK_SUGGESTIONS = {
   morning: [
-    { emoji: "😴", text: "Como dormiste?", category: "mood" as const, matchCategory: "mood" },
-    { emoji: "🥐", text: "Pequeno-almoço?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "😴", text: "Como dormiste?", category: "sleep" as const, matchCategory: "sleep" },
+    { emoji: "🥐", text: "Pequeno-almoço?", category: "food" as const, matchCategory: "food" },
     { emoji: "🌤️", text: "Como te sentes?", category: "mood" as const, matchCategory: "mood" },
   ],
   afternoon: [
-    { emoji: "🍽️", text: "O que almoçaste?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "🍽️", text: "O que almoçaste?", category: "food" as const, matchCategory: "food" },
     { emoji: "🎯", text: "O que fizeste?", category: "activities" as const, matchCategory: "activities" },
     { emoji: "👥", text: "Com quem estiveste?", category: "social" as const, matchCategory: "social" },
   ],
   night: [
-    { emoji: "🍽️", text: "O que jantaste?", category: "activities" as const, matchCategory: "activities" },
+    { emoji: "🍽️", text: "O que jantaste?", category: "food" as const, matchCategory: "food" },
     { emoji: "🎬", text: "O que viste/ouviste?", category: "media" as const, matchCategory: "media" },
     { emoji: "🌙", text: "Como foi o teu dia?", category: "mood" as const, matchCategory: "mood" },
   ],

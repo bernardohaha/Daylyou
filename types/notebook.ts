@@ -55,9 +55,37 @@ export interface SocialEntry {
   photos: string[];
 }
 
-export type TimelineCategory = 'mood' | 'social' | 'local' | 'media' | 'habits' | 'activities';
+export type TimelineCategory = 'mood' | 'social' | 'local' | 'media' | 'habits' | 'activities' | 'food' | 'sleep' | 'thought';
 
 export type DayPart = 'morning' | 'afternoon' | 'night';
+
+export type MealType = 'breakfast' | 'lunch' | 'dinner';
+export type FoodType = 'caseiro' | 'restaurante' | 'fastfood' | 'restos';
+export type LiquidType = 'agua' | 'sumo' | 'alcool';
+export type ThoughtType = 'frase' | 'conversa' | 'dialogo_filme' | 'ideia';
+
+export interface MealEntry {
+  meal: MealType;
+  foodType?: FoodType;
+  liquids: LiquidType[];
+  hasDessert: boolean;
+  location?: string;
+  withWho?: string;
+  note?: string;
+}
+
+export interface SleepData {
+  bedTime?: string;
+  wakeTime?: string;
+  hoursSlept?: number;
+  quality: number;
+  note?: string;
+}
+
+export interface ThoughtData {
+  type: ThoughtType;
+  text: string;
+}
 
 export interface TimelineEntry {
   id: string;
@@ -70,6 +98,10 @@ export interface TimelineEntry {
   emoji?: string;
   isKeyMoment?: boolean;
   isHighlight?: boolean;
+  isFirstTime?: boolean;
+  mealData?: MealEntry;
+  sleepData?: SleepData;
+  thoughtData?: ThoughtData;
 }
 
 export interface DailyNotebook {

@@ -1,63 +1,82 @@
-# Timeline em 3 Blocos + Linguagem Conversacional + Edição + Highlights + Sugestões
+# Novas categorias + botão "Mais categorias" + toggle "Primeira vez"
 
 ## Resumo
-Implementação das 7 features descritas na aba **Registo**: timeline dividida em blocos Manhã/Tarde/Noite, linguagem conversacional, hora de fim, edição de entradas, highlights ⭐, sugestões rápidas por bloco, e chips de contexto do dia.
+
+Adicionar na aba /registo 4 novas categorias secundárias (Alimentação, Sono, Pensamento, Novidades como tag), um botão para expandir categorias extra, e um toggle universal de "Primeira vez?" em todos os modais.
 
 ---
 
-### Feature 1 — Timeline em 3 Blocos de 8h
-- A timeline é dividida em **Manhã (05h–13h)**, **Tarde (13h–21h)** e **Noite (21h–05h)**
-- Cada bloco tem cor própria: amarelo quente, verde suave, azul escuro
-- Blocos vazios mostram mensagem contextual: "Como dormiste?", "O que fizeste hoje?", "Como foi o teu dia?"
-- Entradas sem hora aparecem no topo do bloco correspondente
-- Entradas com hora aparecem ordenadas cronologicamente dentro do bloco
+## Features
 
-### Feature 2 — Linguagem Conversacional
-- Os cards da timeline usam frases em primeira pessoa em vez de labels genéricos
-  - "Senti-me feliz..." em vez de "Mood: Feliz"
-  - "Vi o filme Interstellar" em vez de "Vi: Interstellar"
-  - "Estive com o João" em vez de "Com João"
-- Os títulos dos modais também mudam: "Como te sentiste?", "Com quem estiveste?", "O que fizeste?", etc.
+### 1. Toggle "Primeira vez?" (substitui a categoria Novidades)
 
-### Feature 3 — Hora de Fim + Toggle Manhã/Tarde/Noite
-- No modal de registo, aparece um **toggle de 3 opções**: Manhã / Tarde / Noite (modo rápido sem horas)
-- Campos opcionais de "A que horas começaste?" e "Até que horas?"
-- Na timeline: entradas sem hora mostram apenas o bloco; com início mostram "14h"; com início e fim mostram "14h → 16h"
+- Em **todos os modais** de registo rápido (Mood, Social, Local, Media, Hábitos, Atividades, Alimentação, Sono, Pensamento), aparece um **toggle discreto** no fundo do formulário: **"Primeira vez? ✨"**
+- Quando ativado, a entrada fica marcada com um badge especial na timeline (ex: badge "Novo!" ou ícone ✨)
+- Isto substitui a categoria "Novidades" — em vez de ser uma categoria separada, é uma propriedade de qualquer entrada
 
-### Feature 4 — Editar Bloco ao Clicar
-- Ao tocar num card da timeline, abre o modal pré-preenchido com os dados da entrada
-- O modal detecta se é criação ou edição
-- Em modo edição, aparece botão **"Eliminar"** vermelho no footer (com confirmação)
-- Guardar atualiza a entrada existente em vez de criar uma nova
+### 2. Categoria: Alimentação 🍽️
 
-### Feature 5 — Highlight do Dia ⭐
-- Cada card tem uma **estrela** no canto superior direito
-- Ao tocar, a entrada fica marcada como destaque (borda da cor da categoria)
-- **Máximo 3 highlights por dia** — ao tentar mais, aparece aviso
-- Os highlights aparecem em destaque no resumo do dia
+- Modal com **3 blocos colapsáveis**: Pequeno-almoço, Almoço, Jantar
+- Ao clicar num bloco, faz **dropdown** com:
+  - **Tipo**: Caseiro, Restaurante, Fast Food, Restos (chips de seleção única)
+  - **Líquidos**: Água, Sumo, Álcool (chips de seleção múltipla)
+  - **Sobremesa**: Toggle simples (sim/não)
+  - **Hora** (opcional)
+  - **Local** e **Com quem** — com chips de contexto do dia (pessoas/locais já registados)
+- Modo "Aprofundar": campo de **notas** para descrever a refeição
+- Na timeline, texto conversacional: "Almocei fora" / "Pequeno-almoço caseiro"
 
-### Feature 6 — Sugestões Rápidas por Bloco
-- Abaixo da mensagem de bloco vazio, aparecem **chips horizontais** com sugestões contextuais:
-  - Manhã: "Como dormiste?", "Pequeno-almoço?", "Como te sentes?"
-  - Tarde: "O que almoçaste?", "O que fizeste?", "Com quem estiveste?"
-  - Noite: "O que jantaste?", "O que viste/ouviste?", "Como foi o teu dia?", "Fechar o dia"
-- Chips desaparecem automaticamente quando a categoria correspondente já tem entrada nesse período
+### 3. Categoria: Sono 😴
 
-### Feature 7 — Chips de Contexto ("Com quem" / "Onde")
-- Os modais que têm campos "Com quem" e "Onde" mostram **chips com dados já usados hoje**
-- Ex: se registaste "Café com João", ao abrir outro modal aparece chip "João" para seleção rápida
-- Chips são agregados de todas as entradas do dia (social, media, etc.)
+- Modal com:
+  - **Hora de deitar** e **Hora de acordar** (campos de hora)
+  - **Horas dormidas** (calculado automaticamente ou editável)
+  - **Qualidade do sono** (1-5 estrelas)
+- Modo "Aprofundar": notas adicionais
+- Na timeline, texto conversacional: "Dormi 7 horas" / "Acordei às 8h"
+- A **sugestão "Como dormiste?"** no bloco Manhã agora abre o modal de Sono em vez do modal de Mood
+
+### 4. Categoria: Pensamento 💭
+
+- Modal com **4 tipos de pensamento** (chips de seleção):
+  - 💬 Frase
+  - 🗣️ Conversa com alguém
+  - 🎬 Diálogo de filme
+  - 💡 Ideia
+- Campo de **texto livre** para escrever o pensamento
+- **Hora e bloco do dia** opcionais (como nas outras categorias)
+- Na timeline, texto conversacional: "Pensei em..." / "Tive uma ideia..."
+
+### 5. Botão "Mais categorias"
+
+- Aparece entre a grelha de **Registo Rápido** (6 categorias principais) e o botão **"Registar o dia"**
+- Texto: **"+ Mais categorias"**
+- Ao clicar, a grelha **expande com animação suave** mostrando as categorias extra:
+  - 🍽️ Alimentação
+  - 😴 Sono
+  - 💭 Pensamento
+- As categorias extra aparecem numa nova fileira na mesma grelha, com o mesmo estilo visual
 
 ---
 
-### Alterações de dados
-- **TimelineEntry** ganha campos: `dayPart`, `endTime`, `isHighlight`
-- **NotebookProvider** ganha métodos: `updateTimelineEntry`, `deleteTimelineEntry`, `toggleHighlight`
-- **constants/notebook.ts** ganha campos de linguagem conversacional por categoria
-- Novo utilitário **utils/dayContext.ts** para agregar pessoas e locais do dia
+## Design
 
-### Design visual
-- 3 cores de fundo para os blocos: amarelo claro (#FFF8E7), verde suave (#EDF5EE), azul escuro (#E8EDF5)
-- Cards com highlight têm borda subtil da cor da categoria + estrela preenchida
-- Sugestões como chips arredondados com emoji + texto curto, scroll horizontal
-- Toggle Manhã/Tarde/Noite com visual segmentado no topo do modal
+- Os novos modais seguem o **mesmo padrão visual** dos existentes (header colorido, toggle Manhã/Tarde/Noite, botão Aprofundar)
+- Cada nova categoria tem a sua **cor distinta**:
+  - Alimentação: tom laranja-terra
+  - Sono: tom azul-lavanda
+  - Pensamento: tom verde-salva
+- O botão "Mais categorias" é discreto, com ícone de seta para baixo que roda ao expandir
+- Os blocos de refeição (Pequeno-almoço, Almoço, Jantar) são **acordeões** com ícone de dropdown
+- O toggle "Primeira vez?" é um switch pequeno e elegante com emoji ✨
+
+---
+
+## Alterações de dados
+
+- Nova propriedade `isFirstTime?: boolean` em `TimelineEntry`
+- Novas categorias no tipo `TimelineCategory`: `'food' | 'sleep' | 'thought'`
+- Novos tipos para dados específicos: `FoodEntry`, `SleepEntry`, `ThoughtEntry`
+- Constantes atualizadas com cores, labels conversacionais e sugestões para as novas categorias
+- Sugestão "Como dormiste?" no bloco Manhã passa a abrir categoria `sleep` em vez de `mood`
+
