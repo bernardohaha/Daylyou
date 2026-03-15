@@ -29,7 +29,7 @@ import {
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { useProfile } from "@/providers/ProfileProvider";
-import { DEFAULT_HABITS, EMOTIONS, HABIT_EMOJIS } from "@/constants/notebook";
+import { DEFAULT_HABITS, EMOTIONS, HABIT_EMOJIS, OBJECTIVES_PREDEFINED } from "@/constants/notebook";
 import { formatShortDate } from "@/utils/date";
 import {
   getNotebooksForPeriod,
@@ -42,7 +42,7 @@ import {
   computeHighlights,
   HighlightMemory,
 } from "@/utils/insights";
-import { CustomHabit } from "@/types/notebook";
+import { CustomHabit, ObjectiveCardCategory } from "@/types/notebook";
 
 const AVATAR_EMOJIS = [
   "📖", "🌙", "✨", "🦊", "🐻", "🌿", "🌸", "🍂",
@@ -67,18 +67,40 @@ interface SettingsCategory {
 }
 
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
-  { key: "contacts", label: "Contactos", emoji: "👥", bgColor: "#E4F0E8", description: "Amigos e pessoas" },
+  { key: "contacts", label: "Social", emoji: "👥", bgColor: "#E4F0E8", description: "Amigos e pessoas" },
   { key: "locations", label: "Locais", emoji: "📍", bgColor: "#F5E4E1", description: "Locais habituais" },
   { key: "habits", label: "Hábitos", emoji: "⚡", bgColor: "#DFF0EC", description: "Hábitos diários" },
   { key: "emotions", label: "Emoções", emoji: "🌙", bgColor: "#E8EBF5", description: "Pills de emoção" },
+  { key: "objectives", label: "Objetivos", emoji: "🎯", bgColor: "#FFF3CD", description: "Metas diárias" },
 ];
 
-function getSettingsCount(key: string, settings: { contacts: string[]; locations: string[]; customEmotions: Array<{ label: string; emoji: string }> }, customHabits: CustomHabit[]): string {
+const OBJECTIVE_CATEGORY_OPTIONS: Array<{
+  key: ObjectiveCardCategory;
+  label: string;
+  emoji: string;
+  color: string;
+}> = [
+  { key: "sleep", label: "Sono", emoji: "😴", color: "#8B7EC4" },
+  { key: "food", label: "Comida", emoji: "🍽️", color: "#C4916A" },
+  { key: "custom", label: "Custom", emoji: "🪄", color: theme.warmBrown },
+];
+
+function getSettingsCount(
+  key: string,
+  settings: {
+    contacts: string[];
+    locations: string[];
+    customEmotions: Array<{ label: string; emoji: string }>;
+    objectives: Array<{ isActive: boolean }>;
+  },
+  customHabits: CustomHabit[]
+): string {
   switch (key) {
     case "contacts": return `${settings.contacts.length}`;
     case "locations": return `${settings.locations.length}`;
     case "habits": return `${DEFAULT_HABITS.length + customHabits.length}`;
     case "emotions": return `${EMOTIONS.length + settings.customEmotions.length}`;
+    case "objectives": return `${settings.objectives.filter((objective) => objective.isActive).length}`;
     default: return "0";
   }
 }
@@ -136,6 +158,9 @@ export default function ProfileTabScreen() {
     removeLocation,
     addCustomEmotion,
     removeCustomEmotion,
+    addObjective,
+    removeObjective,
+    toggleObjective,
   } = useProfile();
 
   const [period, setPeriod] = useState<Period>("week");
@@ -148,6 +173,7 @@ export default function ProfileTabScreen() {
   const [newItemInput, setNewItemInput] = useState("");
   const [newItemEmoji, setNewItemEmoji] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [newObjectiveCategory, setNewObjectiveCategory] = useState<ObjectiveCardCategory>("custom");
 
   const avatarScale = useRef(new Animated.Value(1)).current;
 
@@ -167,6 +193,22 @@ export default function ProfileTabScreen() {
   );
 
   const periodLabel = period === "week" ? "esta semana" : "este mês";
+  const predefinedObjectiveIds = useMemo(
+    () => new Set(OBJECTIVES_PREDEFINED.map((objective) => objective.id)),
+    []
+  );
+  const activeObjectives = useMemo(
+    () => settings.objectives.filter((objective) => objective.isActive),
+    [settings.objectives]
+  );
+  const predefinedObjectives = useMemo(
+    () => settings.objectives.filter((objective) => predefinedObjectiveIds.has(objective.id)),
+    [predefinedObjectiveIds, settings.objectives]
+  );
+  const customObjectives = useMemo(
+    () => settings.objectives.filter((objective) => !predefinedObjectiveIds.has(objective.id)),
+    [predefinedObjectiveIds, settings.objectives]
+  );
 
   const onAvatarPress = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -248,12 +290,31 @@ export default function ProfileTabScreen() {
           emoji: newItemEmoji || "💫",
         });
         break;
+      case "objectives":
+        addObjective({
+          label: trimmed,
+          emoji: newItemEmoji || "🎯",
+          cardCategory: newObjectiveCategory,
+          isActive: true,
+        });
+        break;
     }
 
     setNewItemInput("");
     setNewItemEmoji("");
+    setNewObjectiveCategory("custom");
     console.log("[Perfil] Added settings item:", settingsCategory, trimmed);
-  }, [newItemInput, newItemEmoji, settingsCategory, addContact, addLocation, addCustomHabit, addCustomEmotion]);
+  }, [
+    newItemInput,
+    newItemEmoji,
+    newObjectiveCategory,
+    settingsCategory,
+    addContact,
+    addLocation,
+    addCustomHabit,
+    addCustomEmotion,
+    addObjective,
+  ]);
 
   const renderMemoryItem = useCallback(
     ({ item }: { item: HighlightMemory }) => (
@@ -667,6 +728,7 @@ export default function ProfileTabScreen() {
                   setNewItemInput("");
                   setNewItemEmoji("");
                   setShowEmojiPicker(false);
+                  setNewObjectiveCategory("custom");
                 }}
                 testID={`settings-${cat.key}`}
               >
@@ -899,7 +961,109 @@ export default function ProfileTabScreen() {
               </>
             )}
 
-            {settingsCategory && (
+            {settingsCategory === "objectives" && (
+              <>
+                <Text style={styles.settingsSubheader}>Objetivos ativos</Text>
+                {activeObjectives.length === 0 ? (
+                  <View style={styles.settingsEmptyMini}>
+                    <Text style={styles.settingsEmptyHintSmall}>Ainda não tens objetivos ativos</Text>
+                  </View>
+                ) : (
+                  <View style={styles.activeObjectivesWrap}>
+                    {activeObjectives.map((objective) => (
+                      <View key={objective.id} style={styles.activeObjectivePill}>
+                        <Text style={styles.activeObjectiveEmoji}>{objective.emoji}</Text>
+                        <Text style={styles.activeObjectiveText}>{objective.label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <Text style={[styles.settingsSubheader, { marginTop: 20 }]}>Objetivos sugeridos</Text>
+                <View style={styles.objectivesList}>
+                  {predefinedObjectives.map((objective) => {
+                    const categoryOption = OBJECTIVE_CATEGORY_OPTIONS.find((option) => option.key === objective.cardCategory);
+                    return (
+                      <TouchableOpacity
+                        key={objective.id}
+                        style={[styles.objectiveCard, objective.isActive && styles.objectiveCardActive]}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          toggleObjective(objective.id);
+                        }}
+                      >
+                        <View style={styles.objectiveCardMain}>
+                          <Text style={styles.settingsItemEmoji}>{objective.emoji}</Text>
+                          <View style={styles.objectiveTextBlock}>
+                            <Text style={styles.settingsItemText}>{objective.label}</Text>
+                            <Text style={styles.objectiveMeta}>
+                              {categoryOption?.emoji} {categoryOption?.label}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={[styles.objectiveToggleBadge, objective.isActive && styles.objectiveToggleBadgeActive]}>
+                          <Text style={[styles.objectiveToggleText, objective.isActive && styles.objectiveToggleTextActive]}>
+                            {objective.isActive ? "Ativo" : "Ativar"}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.settingsSubheader, { marginTop: 20 }]}>Objetivos personalizados</Text>
+                {customObjectives.length === 0 ? (
+                  <View style={styles.settingsEmptyMini}>
+                    <Text style={styles.settingsEmptyHintSmall}>Cria um objetivo para o associar a sono, alimentação ou uso livre</Text>
+                  </View>
+                ) : (
+                  <View style={styles.settingsList}>
+                    {customObjectives.map((objective) => {
+                      const categoryOption = OBJECTIVE_CATEGORY_OPTIONS.find((option) => option.key === objective.cardCategory);
+                      return (
+                        <View key={objective.id} style={styles.settingsListItem}>
+                          <TouchableOpacity
+                            style={styles.objectiveRowButton}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              toggleObjective(objective.id);
+                            }}
+                          >
+                            <View style={styles.settingsListItemContent}>
+                              <Text style={styles.settingsItemEmoji}>{objective.emoji}</Text>
+                              <View style={styles.objectiveTextBlock}>
+                                <Text style={styles.settingsItemText}>{objective.label}</Text>
+                                <Text style={styles.objectiveMeta}>
+                                  {categoryOption?.emoji} {categoryOption?.label}
+                                </Text>
+                              </View>
+                            </View>
+                            <View style={[styles.objectiveToggleBadge, objective.isActive && styles.objectiveToggleBadgeActive]}>
+                              <Text style={[styles.objectiveToggleText, objective.isActive && styles.objectiveToggleTextActive]}>
+                                {objective.isActive ? "Ativo" : "Pausado"}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => {
+                              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              removeObjective(objective.id);
+                            }}
+                            hitSlop={8}
+                          >
+                            <Trash2 size={16} color={theme.error} />
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
+
+            {settingsCategory && settingsCategory !== "objectives" && (
               <View style={styles.addItemSection}>
                 <Text style={styles.addItemLabel}>
                   {settingsCategory === "contacts" ? "Adicionar contacto" :
@@ -946,6 +1110,87 @@ export default function ProfileTabScreen() {
                 {showEmojiPicker && (settingsCategory === "habits" || settingsCategory === "emotions") && (
                   <View style={styles.emojiPickerGrid}>
                     {(settingsCategory === "habits" ? HABIT_EMOJIS : EMOTION_EMOJIS).map((emoji) => (
+                      <TouchableOpacity
+                        key={emoji}
+                        style={[
+                          styles.emojiPickerItem,
+                          newItemEmoji === emoji && styles.emojiPickerItemSelected,
+                        ]}
+                        onPress={() => {
+                          setNewItemEmoji(emoji);
+                          setShowEmojiPicker(false);
+                          void Haptics.selectionAsync();
+                        }}
+                      >
+                        <Text style={styles.emojiPickerItemText}>{emoji}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {settingsCategory === "objectives" && (
+              <View style={styles.addItemSection}>
+                <Text style={styles.addItemLabel}>Criar objetivo personalizado</Text>
+                <View style={styles.addItemRow}>
+                  <TouchableOpacity
+                    style={styles.emojiPickerBtn}
+                    onPress={() => setShowEmojiPicker(!showEmojiPicker)}
+                  >
+                    <Text style={styles.emojiPickerBtnText}>
+                      {newItemEmoji || "🎯"}
+                    </Text>
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.addItemInput}
+                    placeholder="Ex: Jantar antes das 21h"
+                    placeholderTextColor={theme.taupeLight}
+                    value={newItemInput}
+                    onChangeText={setNewItemInput}
+                    onSubmitEditing={handleAddSettingsItem}
+                    returnKeyType="done"
+                  />
+                  <TouchableOpacity
+                    style={[
+                      styles.addItemBtn,
+                      !newItemInput.trim() && styles.addItemBtnDisabled,
+                    ]}
+                    onPress={handleAddSettingsItem}
+                    disabled={!newItemInput.trim()}
+                  >
+                    <Plus size={18} color={theme.white} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.objectiveCategoryRow}>
+                  {OBJECTIVE_CATEGORY_OPTIONS.map((option) => {
+                    const isActive = newObjectiveCategory === option.key;
+                    return (
+                      <TouchableOpacity
+                        key={option.key}
+                        style={[
+                          styles.objectiveCategoryChip,
+                          isActive && { backgroundColor: option.color, borderColor: option.color },
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setNewObjectiveCategory(option.key);
+                          void Haptics.selectionAsync();
+                        }}
+                      >
+                        <Text style={styles.objectiveCategoryEmoji}>{option.emoji}</Text>
+                        <Text style={[styles.objectiveCategoryText, isActive && styles.objectiveCategoryTextActive]}>
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {showEmojiPicker && (
+                  <View style={styles.emojiPickerGrid}>
+                    {AVATAR_EMOJIS.map((emoji) => (
                       <TouchableOpacity
                         key={emoji}
                         style={[
@@ -1542,6 +1787,91 @@ const styles = StyleSheet.create({
     color: theme.taupe,
     fontStyle: "italic" as const,
   },
+  activeObjectivesWrap: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+  },
+  activeObjectivePill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    backgroundColor: "#FFF8E7",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: theme.goldLight,
+  },
+  activeObjectiveEmoji: {
+    fontSize: 16,
+  },
+  activeObjectiveText: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.deepBrown,
+  },
+  objectivesList: {
+    gap: 8,
+    marginTop: 4,
+  },
+  objectiveCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    backgroundColor: theme.white,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: theme.sand,
+    gap: 12,
+  },
+  objectiveCardActive: {
+    borderColor: theme.gold,
+    backgroundColor: "#FFF9EF",
+  },
+  objectiveCardMain: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    flex: 1,
+  },
+  objectiveTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  objectiveMeta: {
+    fontSize: 12,
+    color: theme.taupe,
+    fontWeight: "500" as const,
+  },
+  objectiveToggleBadge: {
+    backgroundColor: theme.marbleLight,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  objectiveToggleBadgeActive: {
+    backgroundColor: theme.deepBrown,
+    borderColor: theme.deepBrown,
+  },
+  objectiveToggleText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: theme.taupe,
+  },
+  objectiveToggleTextActive: {
+    color: theme.white,
+  },
+  objectiveRowButton: {
+    flex: 1,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 12,
+  },
 
   addItemSection: {
     marginTop: 16,
@@ -1596,6 +1926,33 @@ const styles = StyleSheet.create({
   },
   emojiPickerBtnText: {
     fontSize: 22,
+  },
+  objectiveCategoryRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+  },
+  objectiveCategoryChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    backgroundColor: theme.marbleLight,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.sand,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  objectiveCategoryEmoji: {
+    fontSize: 15,
+  },
+  objectiveCategoryText: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: theme.darkBrown,
+  },
+  objectiveCategoryTextActive: {
+    color: theme.white,
   },
   emojiPickerGrid: {
     flexDirection: "row" as const,

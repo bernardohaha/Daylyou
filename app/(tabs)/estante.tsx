@@ -1,19 +1,21 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { BookMarked, LibraryBig } from "lucide-react-native";
+import { BookMarked, ChevronRight, Clock3, LibraryBig } from "lucide-react-native";
 import MonthlyCalendar from "@/components/MonthlyCalendar";
+import EntryPreviewCard from "@/components/EntryPreviewCard";
 import NotebookShelfCard from "@/components/NotebookShelfCard";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
+import { getAllTimelineEntries } from "@/utils/entries";
 import { getMonthName, getTodayKey } from "@/utils/date";
 
 export default function ShelfTabScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { allDates, getOrCreateNotebook, isLoading } = useNotebooks();
+  const { allDates, getOrCreateNotebook, isLoading, notebooks } = useNotebooks();
   const now = new Date();
   const [calYear, setCalYear] = useState<number>(now.getFullYear());
   const [calMonth, setCalMonth] = useState<number>(now.getMonth());
@@ -25,6 +27,11 @@ export default function ShelfTabScreen() {
     const withToday = allDates.includes(todayKey) ? allDates : [todayKey, ...allDates];
     return withToday.slice(0, 8);
   }, [allDates]);
+
+  const recentEntries = useMemo(
+    () => getAllTimelineEntries(allDates, notebooks).slice(0, 20),
+    [allDates, notebooks]
+  );
 
   const handlePrevMonth = useCallback(() => {
     void Haptics.selectionAsync();
@@ -54,6 +61,11 @@ export default function ShelfTabScreen() {
     },
     [router]
   );
+
+  const handleOpenEntries = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push("/entries");
+  }, [router]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}> 
@@ -115,6 +127,49 @@ export default function ShelfTabScreen() {
                   notebook={getOrCreateNotebook(date)}
                   onPress={() => handleOpenNotebook(date)}
                   compact
+                />
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        <View style={styles.recentSection}>
+          <TouchableOpacity
+            style={styles.sectionHeaderButton}
+            onPress={handleOpenEntries}
+            activeOpacity={0.78}
+            testID="recent-entries-link"
+          >
+            <View style={styles.sectionHeaderCopy}>
+              <View style={styles.sectionTitleRow}>
+                <Clock3 size={17} color={theme.warmBrown} />
+                <Text style={styles.sectionTitle}>Entradas recentes</Text>
+              </View>
+              <Text style={styles.sectionSubtitle}>As últimas 20 entradas de todos os dias</Text>
+            </View>
+            <View style={styles.sectionChevron}>
+              <ChevronRight size={18} color={theme.deepBrown} />
+            </View>
+          </TouchableOpacity>
+
+          {recentEntries.length === 0 && !isLoading ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>Ainda não tens entradas recentes</Text>
+              <Text style={styles.emptyText}>Quando começares a registar o teu dia, elas aparecem logo aqui.</Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.entriesCarouselContent}
+              decelerationRate="fast"
+              testID="recent-entries-carousel"
+            >
+              {recentEntries.map((entry) => (
+                <EntryPreviewCard
+                  key={`${entry.date}-${entry.id}`}
+                  entry={entry}
+                  onPress={() => handleOpenNotebook(entry.date)}
                 />
               ))}
             </ScrollView>
@@ -194,6 +249,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     gap: 4,
   },
+  sectionHeaderButton: {
+    marginHorizontal: 20,
+    borderRadius: 22,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  sectionHeaderCopy: {
+    flex: 1,
+    gap: 4,
+  },
   sectionTitleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -209,9 +278,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: theme.taupe,
   },
+  sectionChevron: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: theme.cream,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
   carouselContent: {
     paddingHorizontal: 20,
     gap: 14,
+  },
+  entriesCarouselContent: {
+    paddingHorizontal: 20,
+    gap: 12,
   },
   emptyCard: {
     marginHorizontal: 20,

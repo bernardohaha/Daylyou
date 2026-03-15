@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import createContextHook from "@nkzw/create-context-hook";
+import { OBJECTIVES_PREDEFINED } from "@/constants/notebook";
+import { UserObjective } from "@/types/notebook";
 
 const PROFILE_KEY = "user_profile";
 const SETTINGS_KEY = "user_settings";
@@ -16,6 +18,8 @@ export interface UserSettings {
   locations: string[];
   activities: Array<{ id: string; name: string; emoji: string }>;
   customEmotions: Array<{ label: string; emoji: string }>;
+  objectives: UserObjective[];
+  customDayTags: string[];
 }
 
 const DEFAULT_PROFILE: UserProfile = {
@@ -28,6 +32,11 @@ const DEFAULT_SETTINGS: UserSettings = {
   locations: [],
   activities: [],
   customEmotions: [],
+  objectives: OBJECTIVES_PREDEFINED.map((objective) => ({
+    ...objective,
+    isActive: false,
+  })),
+  customDayTags: [],
 };
 
 export const [ProfileProvider, useProfile] = createContextHook(() => {
@@ -53,7 +62,15 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       console.log("[ProfileProvider] Loading settings");
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
       if (stored) {
-        return JSON.parse(stored) as UserSettings;
+        const parsed = JSON.parse(stored) as Partial<UserSettings>;
+        return {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          objectives: parsed.objectives?.length
+            ? parsed.objectives
+            : DEFAULT_SETTINGS.objectives,
+          customDayTags: parsed.customDayTags ?? [],
+        } as UserSettings;
       }
       return DEFAULT_SETTINGS;
     },
@@ -183,6 +200,72 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
     [settings.customEmotions, updateSettings]
   );
 
+  const addObjective = useCallback(
+    (objective: Omit<UserObjective, "id"> & Partial<Pick<UserObjective, "id">>) => {
+      const trimmedLabel = objective.label.trim();
+      if (!trimmedLabel) return;
+
+      const objectiveId = objective.id ?? `custom_objective_${Date.now()}`;
+      if (settings.objectives.some((item) => item.id === objectiveId)) return;
+
+      updateSettings({
+        objectives: [
+          ...settings.objectives,
+          {
+            ...objective,
+            id: objectiveId,
+            label: trimmedLabel,
+          } as UserObjective,
+        ],
+      });
+    },
+    [settings.objectives, updateSettings]
+  );
+
+  const removeObjective = useCallback(
+    (id: string) => {
+      const isPredefined = DEFAULT_SETTINGS.objectives.some((objective) => objective.id === id);
+      if (isPredefined) {
+        updateSettings({
+          objectives: settings.objectives.map((objective) =>
+            objective.id === id ? { ...objective, isActive: false } : objective
+          ),
+        });
+        return;
+      }
+
+      updateSettings({ objectives: settings.objectives.filter((objective) => objective.id !== id) });
+    },
+    [settings.objectives, updateSettings]
+  );
+
+  const toggleObjective = useCallback(
+    (id: string) => {
+      updateSettings({
+        objectives: settings.objectives.map((objective) =>
+          objective.id === id ? { ...objective, isActive: !objective.isActive } : objective
+        ),
+      });
+    },
+    [settings.objectives, updateSettings]
+  );
+
+  const addCustomDayTag = useCallback(
+    (tag: string) => {
+      const trimmed = tag.trim();
+      if (!trimmed || settings.customDayTags.includes(trimmed)) return;
+      updateSettings({ customDayTags: [...settings.customDayTags, trimmed] });
+    },
+    [settings.customDayTags, updateSettings]
+  );
+
+  const removeCustomDayTag = useCallback(
+    (tag: string) => {
+      updateSettings({ customDayTags: settings.customDayTags.filter((item) => item !== tag) });
+    },
+    [settings.customDayTags, updateSettings]
+  );
+
   return useMemo(
     () => ({
       profile,
@@ -199,6 +282,11 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       removeActivity,
       addCustomEmotion,
       removeCustomEmotion,
+      addObjective,
+      removeObjective,
+      toggleObjective,
+      addCustomDayTag,
+      removeCustomDayTag,
     }),
     [
       profile,
@@ -215,6 +303,11 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       removeActivity,
       addCustomEmotion,
       removeCustomEmotion,
+      addObjective,
+      removeObjective,
+      toggleObjective,
+      addCustomDayTag,
+      removeCustomDayTag,
     ]
   );
 });

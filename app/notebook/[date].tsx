@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { parseDateKey, isToday } from "@/utils/date";
-import { NOTEBOOK_PAGES } from "@/constants/notebook";
+import { CATEGORY_COLOR_MAP, DAY_TAGS_PREDEFINED, NOTEBOOK_PAGES } from "@/constants/notebook";
 import RatingStars from "@/components/RatingStars";
 import PageCard from "@/components/PageCard";
 
@@ -32,6 +32,10 @@ export default function NotebookCoverScreen() {
 
   const [summary, setSummary] = useState(nb.summary);
   const [tagInput, setTagInput] = useState("");
+  const coverEmoji = DAY_TAGS_PREDEFINED.find((tag) => tag.label === nb.dayTags?.[0])?.emoji
+    ?? nb.timeline.find((entry) => entry.isHighlight)?.emoji
+    ?? "📖";
+  const highlightEntries = nb.timeline.filter((entry) => entry.isHighlight).slice(0, 3);
 
   useEffect(() => {
     Animated.parallel([
@@ -104,6 +108,18 @@ export default function NotebookCoverScreen() {
           return nb.social.length > 0
             ? `${nb.social.length} momentos`
             : undefined;
+        case "sports":
+          return nb.timeline.filter((entry) => entry.category === "sports").length > 0
+            ? `${nb.timeline.filter((entry) => entry.category === "sports").length} registos`
+            : undefined;
+        case "news":
+          return nb.timeline.filter((entry) => entry.category === "news").length > 0
+            ? `${nb.timeline.filter((entry) => entry.category === "news").length} registos`
+            : undefined;
+        case "pc":
+          return nb.timeline.filter((entry) => entry.category === "pc").length > 0
+            ? `${nb.timeline.filter((entry) => entry.category === "pc").length} registos`
+            : undefined;
         default:
           return undefined;
       }
@@ -167,6 +183,9 @@ export default function NotebookCoverScreen() {
               })()}
 
               <View style={styles.ratingArea}>
+                <View style={styles.coverEmojiBadge}>
+                  <Text style={styles.coverEmojiText}>{coverEmoji}</Text>
+                </View>
                 <RatingStars rating={nb.dayRating} onRate={handleRating} size={26} />
                 {nb.dayRating > 0 && (
                   <View style={[styles.ratingIndicator, { backgroundColor: ratingColors[nb.dayRating] + "18" }]}>
@@ -203,6 +222,39 @@ export default function NotebookCoverScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Como ficou o dia</Text>
+              <View style={styles.dayTagsWrap}>
+                {(nb.dayTags ?? []).map((tag) => (
+                  <View key={tag} style={styles.dayTagPill}>
+                    <Text style={styles.dayTagText}>{tag}</Text>
+                  </View>
+                ))}
+                {(nb.dayTags ?? []).length === 0 ? (
+                  <Text style={styles.emptyInlineText}>Sem day tags selecionadas.</Text>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Destaques</Text>
+              <View style={styles.highlightsList}>
+                {highlightEntries.map((entry) => (
+                  <View key={entry.id} style={styles.highlightCard}>
+                    <View style={[styles.highlightDot, { backgroundColor: CATEGORY_COLOR_MAP[entry.category]?.color ?? theme.warmBrown }]} />
+                    <Text style={styles.highlightEmoji}>{entry.emoji ?? CATEGORY_COLOR_MAP[entry.category]?.emoji ?? "✨"}</Text>
+                    <View style={styles.highlightCopy}>
+                      <Text style={styles.highlightTitle} numberOfLines={1}>{entry.title}</Text>
+                      {entry.subtitle ? <Text style={styles.highlightSubtitle} numberOfLines={1}>{entry.subtitle}</Text> : null}
+                    </View>
+                  </View>
+                ))}
+                {highlightEntries.length === 0 ? (
+                  <Text style={styles.emptyInlineText}>Ainda não há momentos destacados neste dia.</Text>
+                ) : null}
+              </View>
+            </View>
+
             <View style={styles.section}>
               <View style={styles.sectionTitleRow}>
                 <Feather size={14} color={theme.warmBrown} />
@@ -392,6 +444,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
+  coverEmojiBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: theme.cream,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  coverEmojiText: {
+    fontSize: 22,
+  },
   ratingIndicator: {
     flexDirection: "row",
     alignItems: "center",
@@ -470,6 +535,63 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.sand,
     lineHeight: 22,
+  },
+  dayTagsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  dayTagPill: {
+    backgroundColor: theme.cream,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  dayTagText: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: theme.warmBrown,
+  },
+  highlightsList: {
+    gap: 10,
+  },
+  highlightCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: theme.white,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  highlightDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  highlightEmoji: {
+    fontSize: 18,
+  },
+  highlightCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  highlightTitle: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
+  },
+  highlightSubtitle: {
+    fontSize: 12,
+    color: theme.taupe,
+  },
+  emptyInlineText: {
+    fontSize: 13,
+    color: theme.taupe,
+    fontStyle: "italic" as const,
   },
   tagsContainer: {
     flexDirection: "row",

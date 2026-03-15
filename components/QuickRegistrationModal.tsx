@@ -21,6 +21,7 @@ import { theme } from "@/constants/colors";
 import {
   QUICK_CATEGORIES,
   EXTRA_CATEGORIES,
+  DEFAULT_HABITS,
   EMOTIONS,
   MULTIMEDIA_TYPES,
   MULTIMEDIA_PARAMS,
@@ -29,9 +30,17 @@ import {
   MEAL_TYPES,
   FOOD_TYPES,
   LIQUID_TYPES,
+  CUISINE_TYPES,
+  SPORTS_TYPES,
+  NEWS_CATEGORIES,
+  NEWS_IMPACT,
+  NEWS_RELEVANCE,
+  PC_TYPES,
+  SOCIAL_GROUPS,
   THOUGHT_TYPES,
 } from "@/constants/notebook";
 import { useNotebooks } from "@/providers/NotebookProvider";
+import { useProfile } from "@/providers/ProfileProvider";
 import {
   TimelineCategory,
   TimelineEntry,
@@ -41,7 +50,11 @@ import {
   MealType,
   FoodType,
   LiquidType,
+  SocialGroup,
   SleepData,
+  SportsData,
+  NewsData,
+  PcData,
   ThoughtType,
 } from "@/types/notebook";
 import { getPeopleFromDay, getLocationsFromDay } from "@/utils/dayContext";
@@ -99,6 +112,30 @@ function calcHoursSlept(bed: string, wake: string): number | undefined {
   return Math.round(diff * 10) / 10;
 }
 
+const SLEEP_BEDTIME_OPTIONS = [
+  { label: "20-21h", midpoint: "20:30" },
+  { label: "21-22h", midpoint: "21:30" },
+  { label: "22-23h", midpoint: "22:30" },
+  { label: "23-00h", midpoint: "23:30" },
+  { label: "00-01h", midpoint: "00:30" },
+  { label: "01h+", midpoint: "01:30" },
+];
+
+const SLEEP_WAKETIME_OPTIONS = [
+  { label: "06-07h", midpoint: "06:30" },
+  { label: "07-08h", midpoint: "07:30" },
+  { label: "08-09h", midpoint: "08:30" },
+  { label: "09-10h", midpoint: "09:30" },
+  { label: "10h+", midpoint: "10:30" },
+];
+
+function calcHoursSleptFromPills(bedPill: string, wakePill: string): number | undefined {
+  const bedMidpoint = SLEEP_BEDTIME_OPTIONS.find((option) => option.label === bedPill)?.midpoint;
+  const wakeMidpoint = SLEEP_WAKETIME_OPTIONS.find((option) => option.label === wakePill)?.midpoint;
+  if (!bedMidpoint || !wakeMidpoint) return undefined;
+  return calcHoursSlept(bedMidpoint, wakeMidpoint);
+}
+
 const DAY_PARTS: { key: DayPart; label: string; emoji: string }[] = [
   { key: "morning", label: DAY_BLOCK_CONFIG.morning.label, emoji: DAY_BLOCK_CONFIG.morning.emoji },
   { key: "afternoon", label: DAY_BLOCK_CONFIG.afternoon.label, emoji: DAY_BLOCK_CONFIG.afternoon.emoji },
@@ -115,8 +152,9 @@ export default function QuickRegistrationModal({
 }: QuickRegistrationModalProps) {
   const {
     addTimelineEntry, updateTimelineEntry, deleteTimelineEntry,
-    updateMood, toggleHabit, addMultimedia, addSocial, getOrCreateNotebook,
+    updateMood, toggleHabit, addMultimedia, addSocial, getOrCreateNotebook, updateNotebook, customHabits,
   } = useNotebooks();
+  const { settings } = useProfile();
   const slideAnim = useRef(new Animated.Value(0)).current;
 
   const isEditing = !!existingEntry;
@@ -165,7 +203,10 @@ export default function QuickRegistrationModal({
   const [foodWithWho, setFoodWithWho] = useState("");
   const [foodLocation, setFoodLocation] = useState("");
   const [foodNote, setFoodNote] = useState("");
+  const [objectiveResponses, setObjectiveResponses] = useState<Record<string, boolean>>({});
 
+  const [sleepBedTimePill, setSleepBedTimePill] = useState("");
+  const [sleepWakeTimePill, setSleepWakeTimePill] = useState("");
   const [sleepBedTime, setSleepBedTime] = useState("");
   const [sleepWakeTime, setSleepWakeTime] = useState("");
   const [sleepHours, setSleepHours] = useState("");
@@ -174,6 +215,23 @@ export default function QuickRegistrationModal({
 
   const [thoughtType, setThoughtType] = useState<ThoughtType>("frase");
   const [thoughtText, setThoughtText] = useState("");
+  const [sportsType, setSportsType] = useState("");
+  const [sportsCompetition, setSportsCompetition] = useState("");
+  const [sportsTeams, setSportsTeams] = useState("");
+  const [sportsResult, setSportsResult] = useState("");
+  const [sportsSupportedTeam, setSportsSupportedTeam] = useState("");
+  const [sportsEmotion, setSportsEmotion] = useState("");
+  const [sportsNote, setSportsNote] = useState("");
+  const [newsTitle, setNewsTitle] = useState("");
+  const [newsSource, setNewsSource] = useState("");
+  const [newsCategory, setNewsCategory] = useState("");
+  const [newsImpact, setNewsImpact] = useState("");
+  const [newsRelevance, setNewsRelevance] = useState("");
+  const [newsNote, setNewsNote] = useState("");
+  const [pcType, setPcType] = useState("");
+  const [pcSubCategory, setPcSubCategory] = useState("");
+  const [pcDuration, setPcDuration] = useState("");
+  const [pcNote, setPcNote] = useState("");
 
   const catInfo = useMemo(
     () => ALL_CATEGORIES.find((c) => c.key === category),
@@ -182,8 +240,69 @@ export default function QuickRegistrationModal({
 
   const nb = useMemo(() => getOrCreateNotebook(date), [date, getOrCreateNotebook]);
 
-  const dayPeople = useMemo(() => getPeopleFromDay(nb), [nb]);
-  const dayLocations = useMemo(() => getLocationsFromDay(nb), [nb]);
+  const configuredContacts = useMemo(
+    () => Array.from(new Set(settings.contacts.map((contact) => contact.trim()).filter(Boolean))),
+    [settings.contacts]
+  );
+  const configuredLocations = useMemo(
+    () => Array.from(new Set(settings.locations.map((location) => location.trim()).filter(Boolean))),
+    [settings.locations]
+  );
+  const moodOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return [...settings.customEmotions, ...EMOTIONS].filter((emotion) => {
+      const key = emotion.label.trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [settings.customEmotions]);
+  const availableHabits = useMemo(() => {
+    const completedById = new Map(nb.habits.map((habit) => [habit.id, habit.completed]));
+    return [...customHabits, ...DEFAULT_HABITS].map((habit) => ({
+      ...habit,
+      completed: completedById.get(habit.id) ?? false,
+    }));
+  }, [customHabits, nb.habits]);
+  const dayPeople = useMemo(
+    () => getPeopleFromDay(nb).filter((person) => !configuredContacts.includes(person)),
+    [configuredContacts, nb]
+  );
+  const dayLocations = useMemo(
+    () => getLocationsFromDay(nb).filter((location) => !configuredLocations.includes(location)),
+    [configuredLocations, nb]
+  );
+  const filledMeal = useMemo(
+    () => Object.values(meals).find((meal) => meal.foodType),
+    [meals]
+  );
+  const activeCategoryObjectives = useMemo(() => {
+    if (category !== "sleep" && category !== "food") return [];
+    return settings.objectives.filter(
+      (objective) => objective.isActive && objective.cardCategory === category
+    );
+  }, [category, settings.objectives]);
+  const selectedMealLiquids = filledMeal?.liquids || [];
+  const foodObjectiveWarnings = useMemo(() => {
+    if (category !== "food" || !filledMeal) return [];
+    const warnings: string[] = [];
+    const activeIds = new Set(activeCategoryObjectives.map((objective) => objective.id));
+
+    if (activeIds.has("no_fastfood") && filledMeal.foodType === "fastfood") {
+      warnings.push("Este registo entra em conflito com o objetivo Sem fast food.");
+    }
+    if (activeIds.has("no_alcohol") && selectedMealLiquids.includes("alcool")) {
+      warnings.push("Selecionaste álcool e tens o objetivo Sem álcool ativo.");
+    }
+
+    return warnings;
+  }, [activeCategoryObjectives, category, filledMeal, selectedMealLiquids]);
+  const activeFoodMealKey = useMemo(() => {
+    if (expandedMeal) return expandedMeal;
+    if (filledMeal?.meal) return filledMeal.meal as MealType;
+    return null;
+  }, [expandedMeal, filledMeal]);
+  const activeFoodMealState = activeFoodMealKey ? meals[activeFoodMealKey] : undefined;
 
   useEffect(() => {
     if (visible) {
@@ -220,6 +339,8 @@ export default function QuickRegistrationModal({
             break;
           case "sleep":
             if (existingEntry.sleepData) {
+              setSleepBedTimePill(existingEntry.sleepData.bedTimePill || "");
+              setSleepWakeTimePill(existingEntry.sleepData.wakeTimePill || "");
               setSleepBedTime(existingEntry.sleepData.bedTime || "");
               setSleepWakeTime(existingEntry.sleepData.wakeTime || "");
               setSleepHours(existingEntry.sleepData.hoursSlept?.toString() || "");
@@ -231,6 +352,35 @@ export default function QuickRegistrationModal({
             if (existingEntry.thoughtData) {
               setThoughtType(existingEntry.thoughtData.type);
               setThoughtText(existingEntry.thoughtData.text);
+            }
+            break;
+          case "sports":
+            if (existingEntry.sportsData) {
+              setSportsType(existingEntry.sportsData.sportType || "");
+              setSportsCompetition(existingEntry.sportsData.competition || "");
+              setSportsTeams(existingEntry.sportsData.teams || "");
+              setSportsResult(existingEntry.sportsData.result || "");
+              setSportsSupportedTeam(existingEntry.sportsData.supportedTeam || "");
+              setSportsEmotion(existingEntry.sportsData.emotion || "");
+              setSportsNote(existingEntry.subtitle || "");
+            }
+            break;
+          case "news":
+            if (existingEntry.newsData) {
+              setNewsTitle(existingEntry.newsData.title || existingEntry.title);
+              setNewsSource(existingEntry.newsData.source || "");
+              setNewsCategory(existingEntry.newsData.category || "");
+              setNewsImpact(existingEntry.newsData.impact || "");
+              setNewsRelevance(existingEntry.newsData.personalRelevance || "");
+              setNewsNote(existingEntry.subtitle || "");
+            }
+            break;
+          case "pc":
+            if (existingEntry.pcData) {
+              setPcType(existingEntry.pcData.type || "");
+              setPcSubCategory(existingEntry.pcData.subCategory || "");
+              setPcDuration(existingEntry.pcData.duration?.toString() || "");
+              setPcNote(existingEntry.subtitle || "");
             }
             break;
           case "food":
@@ -292,6 +442,9 @@ export default function QuickRegistrationModal({
     setFoodWithWho("");
     setFoodLocation("");
     setFoodNote("");
+    setObjectiveResponses({});
+    setSleepBedTimePill("");
+    setSleepWakeTimePill("");
     setSleepBedTime("");
     setSleepWakeTime("");
     setSleepHours("");
@@ -299,6 +452,23 @@ export default function QuickRegistrationModal({
     setSleepNote("");
     setThoughtType("frase");
     setThoughtText("");
+    setSportsType("");
+    setSportsCompetition("");
+    setSportsTeams("");
+    setSportsResult("");
+    setSportsSupportedTeam("");
+    setSportsEmotion("");
+    setSportsNote("");
+    setNewsTitle("");
+    setNewsSource("");
+    setNewsCategory("");
+    setNewsImpact("");
+    setNewsRelevance("");
+    setNewsNote("");
+    setPcType("");
+    setPcSubCategory("");
+    setPcDuration("");
+    setPcNote("");
   }, []);
 
   const handleClose = useCallback(() => {
@@ -421,14 +591,59 @@ export default function QuickRegistrationModal({
     });
   }, []);
 
+  const setObjectiveResponse = useCallback((objectiveId: string, met: boolean) => {
+    setObjectiveResponses((prev) => ({ ...prev, [objectiveId]: met }));
+  }, []);
+
   useEffect(() => {
-    if (category === "sleep" && sleepBedTime && sleepWakeTime) {
-      const calc = calcHoursSlept(sleepBedTime, sleepWakeTime);
-      if (calc !== undefined) {
-        setSleepHours(calc.toString());
+    if (!visible || (category !== "sleep" && category !== "food")) return;
+
+    const objectiveStatusMap = new Map((nb.objectives ?? []).map((status) => [status.objectiveId, status.met]));
+    const nextResponses: Record<string, boolean> = {};
+
+    activeCategoryObjectives.forEach((objective) => {
+      const existing = objectiveStatusMap.get(objective.id);
+      if (existing !== undefined) {
+        nextResponses[objective.id] = existing;
       }
+    });
+
+    setObjectiveResponses(nextResponses);
+  }, [activeCategoryObjectives, category, nb.objectives, visible]);
+
+  useEffect(() => {
+    if (category !== "sleep") return;
+
+    const calc =
+      sleepBedTime && sleepWakeTime
+        ? calcHoursSlept(sleepBedTime, sleepWakeTime)
+        : sleepBedTimePill && sleepWakeTimePill
+          ? calcHoursSleptFromPills(sleepBedTimePill, sleepWakeTimePill)
+          : undefined;
+
+    if (calc !== undefined) {
+      setSleepHours(calc.toString());
+    } else if (!sleepBedTime && !sleepWakeTime && !sleepBedTimePill && !sleepWakeTimePill) {
+      setSleepHours("");
     }
-  }, [sleepBedTime, sleepWakeTime, category]);
+  }, [sleepBedTime, sleepWakeTime, sleepBedTimePill, sleepWakeTimePill, category]);
+
+  const sleepHoursBadge = useMemo(() => {
+    const hours = parseFloat(sleepHours);
+    if (Number.isNaN(hours) || hours <= 0) return null;
+    if (hours >= 7) {
+      return { label: "🟢 ≥7h", color: theme.success, backgroundColor: theme.successLight };
+    }
+    if (hours >= 5) {
+      return { label: "🟡 5-7h", color: theme.gold, backgroundColor: "#F7F0DC" };
+    }
+    return { label: "🔴 <5h", color: theme.error, backgroundColor: theme.errorLight };
+  }, [sleepHours]);
+
+  const shouldShowFirstTimeToggle = useMemo(
+    () => category === "food" || category === "media" || category === "social" || category === "local",
+    [category]
+  );
 
   const canSave = useMemo(() => {
     switch (category) {
@@ -444,9 +659,12 @@ export default function QuickRegistrationModal({
       }
       case "sleep": return sleepQuality > 0;
       case "thought": return thoughtText.trim().length > 0;
+      case "sports": return sportsType.trim().length > 0;
+      case "news": return newsTitle.trim().length > 0 && newsCategory.trim().length > 0 && newsImpact.trim().length > 0 && newsRelevance.trim().length > 0;
+      case "pc": return pcType.trim().length > 0;
       default: return false;
     }
-  }, [category, moodEmotions, socialTitle, localTitle, mediaTitle, habitToggles, activityTitle, meals, sleepQuality, thoughtText]);
+  }, [category, moodEmotions, socialTitle, localTitle, mediaTitle, habitToggles, activityTitle, meals, sleepQuality, thoughtText, sportsType, newsTitle, newsCategory, newsImpact, newsRelevance, pcType]);
 
   const handleSave = useCallback(() => {
     if (!category || !canSave) return;
@@ -458,6 +676,10 @@ export default function QuickRegistrationModal({
     let mealData: MealEntry | undefined;
     let sleepDataObj: SleepData | undefined;
     let thoughtDataObj: { type: ThoughtType; text: string } | undefined;
+    let sportsDataObj: SportsData | undefined;
+    let newsDataObj: NewsData | undefined;
+    let pcDataObj: PcData | undefined;
+    let updatedObjectives = nb.objectives ?? [];
 
     switch (category) {
       case "mood": {
@@ -523,19 +745,29 @@ export default function QuickRegistrationModal({
         if (!filledMeal) break;
         const mealLabel = MEAL_TYPES.find((m) => m.key === filledMeal.meal)?.label ?? "";
         const typeLabel = FOOD_TYPES.find((f) => f.key === filledMeal.foodType)?.label?.toLowerCase() ?? "";
-        if (filledMeal.foodType === "restaurante" || filledMeal.foodType === "fastfood") {
+        if (filledMeal.dishName?.trim()) {
+          title = `${mealLabel}: ${filledMeal.dishName.trim()}`;
+        } else if (filledMeal.foodType === "restaurante" || filledMeal.foodType === "fastfood") {
           title = `${mealLabel} fora`;
         } else {
           title = `${mealLabel} ${typeLabel}`;
         }
-        subtitle = foodLocation.trim() || undefined;
+        subtitle = [
+          filledMeal.mealTime?.trim(),
+          filledMeal.socialGroup,
+          filledMeal.location?.trim() || foodLocation.trim(),
+        ].filter(Boolean).join(" • ") || undefined;
         emoji = MEAL_TYPES.find((m) => m.key === filledMeal.meal)?.emoji;
         mealData = {
           meal: filledMeal.meal as MealType,
           foodType: filledMeal.foodType as FoodType,
+          cuisineType: filledMeal.cuisineType?.trim() || undefined,
+          dishName: filledMeal.dishName?.trim() || undefined,
+          mealTime: filledMeal.mealTime?.trim() || undefined,
+          socialGroup: filledMeal.socialGroup as SocialGroup | undefined,
           liquids: (filledMeal.liquids || []) as LiquidType[],
           hasDessert: filledMeal.hasDessert || false,
-          location: foodLocation.trim() || undefined,
+          location: filledMeal.location?.trim() || foodLocation.trim() || undefined,
           withWho: foodWithWho.trim() || undefined,
           note: foodNote.trim() || undefined,
         };
@@ -550,6 +782,8 @@ export default function QuickRegistrationModal({
         }
         subtitle = sleepQuality > 0 ? `${"★".repeat(sleepQuality)}${"☆".repeat(5 - sleepQuality)}` : undefined;
         sleepDataObj = {
+          bedTimePill: sleepBedTimePill || undefined,
+          wakeTimePill: sleepWakeTimePill || undefined,
           bedTime: sleepBedTime.trim() || undefined,
           wakeTime: sleepWakeTime.trim() || undefined,
           hoursSlept: !isNaN(hrs) ? hrs : undefined,
@@ -569,6 +803,57 @@ export default function QuickRegistrationModal({
         };
         break;
       }
+      case "sports": {
+        const selectedSport = SPORTS_TYPES.find((sport) => sport.key === sportsType);
+        title = sportsTeams.trim() || selectedSport?.label || "Desporto assistido";
+        subtitle = [sportsCompetition.trim(), sportsResult.trim(), sportsEmotion.trim()].filter(Boolean).join(" • ") || sportsNote.trim() || undefined;
+        emoji = selectedSport?.emoji ?? catInfo?.emoji;
+        sportsDataObj = {
+          sportType: sportsType,
+          competition: sportsCompetition.trim() || undefined,
+          teams: sportsTeams.trim() || undefined,
+          result: sportsResult.trim() || undefined,
+          supportedTeam: sportsSupportedTeam.trim() || undefined,
+          emotion: sportsEmotion.trim() || undefined,
+        };
+        break;
+      }
+      case "news": {
+        title = newsTitle.trim();
+        subtitle = [newsSource.trim(), newsCategory.trim(), newsImpact.trim()].filter(Boolean).join(" • ") || newsNote.trim() || undefined;
+        emoji = catInfo?.emoji;
+        newsDataObj = {
+          title: newsTitle.trim(),
+          source: newsSource.trim() || undefined,
+          category: newsCategory.trim(),
+          impact: newsImpact.trim(),
+          personalRelevance: newsRelevance.trim(),
+        };
+        break;
+      }
+      case "pc": {
+        const selectedPcType = PC_TYPES.find((item) => item.key === pcType);
+        const durationNumber = Number(pcDuration);
+        title = selectedPcType?.label ?? "PC";
+        subtitle = [pcSubCategory.trim(), Number.isFinite(durationNumber) && durationNumber > 0 ? `${durationNumber} min` : "", pcNote.trim()].filter(Boolean).join(" • ") || undefined;
+        emoji = selectedPcType?.emoji ?? catInfo?.emoji;
+        pcDataObj = {
+          type: pcType,
+          subCategory: pcSubCategory.trim() || undefined,
+          duration: Number.isFinite(durationNumber) && durationNumber > 0 ? durationNumber : undefined,
+        };
+        break;
+      }
+    }
+
+    if (activeCategoryObjectives.length > 0) {
+      const objectivesMap = new Map((nb.objectives ?? []).map((status) => [status.objectiveId, status]));
+      activeCategoryObjectives.forEach((objective) => {
+        const answer = objectiveResponses[objective.id];
+        if (answer === undefined) return;
+        objectivesMap.set(objective.id, { objectiveId: objective.id, met: answer });
+      });
+      updatedObjectives = Array.from(objectivesMap.values());
     }
 
     const entryTime = useExactTime ? time : "";
@@ -584,12 +869,31 @@ export default function QuickRegistrationModal({
         title,
         subtitle,
         emoji,
-        isFirstTime: isFirstTime || undefined,
+        isFirstTime: shouldShowFirstTimeToggle && isFirstTime ? true : undefined,
         mealData,
         sleepData: sleepDataObj,
         thoughtData: thoughtDataObj,
+        sportsData: sportsDataObj,
+        newsData: newsDataObj,
+        pcData: pcDataObj,
       });
-      onSaved({ ...existingEntry, category, time: entryTime, endTime: entryEndTime, dayPart: entryDayPart, title, subtitle, emoji, isFirstTime: isFirstTime || undefined, mealData, sleepData: sleepDataObj, thoughtData: thoughtDataObj });
+      onSaved({
+        ...existingEntry,
+        category,
+        time: entryTime,
+        endTime: entryEndTime,
+        dayPart: entryDayPart,
+        title,
+        subtitle,
+        emoji,
+        isFirstTime: shouldShowFirstTimeToggle && isFirstTime ? true : undefined,
+        mealData,
+        sleepData: sleepDataObj,
+        thoughtData: thoughtDataObj,
+        sportsData: sportsDataObj,
+        newsData: newsDataObj,
+        pcData: pcDataObj,
+      });
     } else {
       const entry: TimelineEntry = {
         id: Date.now().toString(),
@@ -600,20 +904,27 @@ export default function QuickRegistrationModal({
         title,
         subtitle,
         emoji,
-        isFirstTime: isFirstTime || undefined,
+        isFirstTime: shouldShowFirstTimeToggle && isFirstTime ? true : undefined,
         mealData,
         sleepData: sleepDataObj,
         thoughtData: thoughtDataObj,
+        sportsData: sportsDataObj,
+        newsData: newsDataObj,
+        pcData: pcDataObj,
       };
       addTimelineEntry(date, entry);
       onSaved(entry);
+    }
+
+    if (updatedObjectives.length !== (nb.objectives ?? []).length || activeCategoryObjectives.some((objective) => objectiveResponses[objective.id] !== undefined)) {
+      updateNotebook(date, { objectives: updatedObjectives });
     }
 
     resetAllFields();
     onClose();
   }, [
     category, canSave, catInfo, time, endTime, useExactTime, selectedDayPart, date,
-    isEditing, existingEntry, isFirstTime,
+    isEditing, existingEntry, isFirstTime, shouldShowFirstTimeToggle,
     moodEmotions, moodNote,
     socialTitle, socialDesc, socialLocation,
     localTitle, localDesc,
@@ -621,9 +932,14 @@ export default function QuickRegistrationModal({
     habitToggles,
     activityTitle, activityDesc,
     meals, foodWithWho, foodLocation, foodNote,
-    sleepBedTime, sleepWakeTime, sleepHours, sleepQuality, sleepNote,
+    objectiveResponses, activeCategoryObjectives, nb.objectives,
+    sleepBedTimePill, sleepWakeTimePill, sleepBedTime, sleepWakeTime, sleepHours, sleepQuality, sleepNote,
     thoughtType, thoughtText,
+    sportsType, sportsCompetition, sportsTeams, sportsResult, sportsSupportedTeam, sportsEmotion, sportsNote,
+    newsTitle, newsSource, newsCategory, newsImpact, newsRelevance, newsNote,
+    pcType, pcSubCategory, pcDuration, pcNote,
     updateMood, addSocial, addMultimedia, toggleHabit,
+    updateNotebook,
     addTimelineEntry, updateTimelineEntry,
     onSaved, onClose, resetAllFields,
   ]);
@@ -662,6 +978,46 @@ export default function QuickRegistrationModal({
           </View>
         )}
       </View>
+    );
+  };
+
+  const renderConfiguredContextChips = () => {
+    if (!showContextChips) return null;
+    const showPeople = category === "social" || category === "media" || category === "food";
+    const showLocations = category === "social" || category === "media" || category === "local" || category === "food";
+
+    return (
+      <>
+        {(showPeople && configuredContacts.length > 0) || (showLocations && configuredLocations.length > 0) ? (
+          <View style={styles.contextSection}>
+            {showPeople && configuredContacts.length > 0 ? (
+              <View style={styles.contextRow}>
+                <Text style={styles.contextLabel}>Pessoas guardadas:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.contextChipsRow}>
+                  {configuredContacts.map((person) => (
+                    <TouchableOpacity key={person} style={styles.contextChip} onPress={() => addContextPerson(person)}>
+                      <Text style={styles.contextChipText}>{`👤 ${person}`}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+            {showLocations && configuredLocations.length > 0 ? (
+              <View style={styles.contextRow}>
+                <Text style={styles.contextLabel}>Locais guardados:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.contextChipsRow}>
+                  {configuredLocations.map((location) => (
+                    <TouchableOpacity key={location} style={styles.contextChip} onPress={() => addContextLocation(location)}>
+                      <Text style={styles.contextChipText}>{`📍 ${location}`}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {renderContextChips()}
+      </>
     );
   };
 
@@ -743,24 +1099,89 @@ export default function QuickRegistrationModal({
     </View>
   );
 
-  const renderFirstTimeToggle = () => (
-    <View style={styles.firstTimeRow}>
-      <View style={styles.firstTimeLeft}>
-        <Sparkles size={16} color={isFirstTime ? "#D4A04A" : theme.taupe} />
-        <Text style={[styles.firstTimeLabel, isFirstTime && styles.firstTimeLabelActive]}>Primeira vez? ✨</Text>
+  const renderFirstTimeToggle = () => {
+    if (!shouldShowFirstTimeToggle) return null;
+
+    return (
+      <View style={styles.firstTimeRow}>
+        <View style={styles.firstTimeLeft}>
+          <Sparkles size={16} color={isFirstTime ? "#D4A04A" : theme.taupe} />
+          <Text style={[styles.firstTimeLabel, isFirstTime && styles.firstTimeLabelActive]}>Primeira vez? ✨</Text>
+        </View>
+        <Switch
+          value={isFirstTime}
+          onValueChange={(val) => {
+            setIsFirstTime(val);
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          }}
+          trackColor={{ false: theme.sand, true: "#E2D4B0" }}
+          thumbColor={isFirstTime ? "#D4A04A" : theme.sandDark}
+          testID="first-time-toggle"
+        />
       </View>
-      <Switch
-        value={isFirstTime}
-        onValueChange={(val) => {
-          setIsFirstTime(val);
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }}
-        trackColor={{ false: theme.sand, true: "#E2D4B0" }}
-        thumbColor={isFirstTime ? "#D4A04A" : theme.sandDark}
-        testID="first-time-toggle"
-      />
-    </View>
-  );
+    );
+  };
+
+  const renderObjectiveConfirmations = () => {
+    if (activeCategoryObjectives.length === 0) return null;
+
+    return (
+      <View style={styles.objectiveSection}>
+        <Text style={styles.deepLabel}>Objetivos ativos</Text>
+        {activeCategoryObjectives.map((objective) => {
+          const answer = objectiveResponses[objective.id];
+          return (
+            <View key={objective.id} style={styles.objectiveCard}>
+              <View style={styles.objectiveCardHeader}>
+                <Text style={styles.objectiveEmoji}>{objective.emoji}</Text>
+                <Text style={styles.objectiveLabel}>{objective.label}</Text>
+              </View>
+              <View style={styles.objectiveActions}>
+                <TouchableOpacity
+                  style={[
+                    styles.objectiveActionButton,
+                    answer === true && styles.objectiveActionButtonPositive,
+                  ]}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setObjectiveResponse(objective.id, true);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.objectiveActionText,
+                      answer === true && styles.objectiveActionTextActive,
+                    ]}
+                  >
+                    ✓
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.objectiveActionButton,
+                    answer === false && styles.objectiveActionButtonNegative,
+                  ]}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setObjectiveResponse(objective.id, false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.objectiveActionText,
+                      answer === false && styles.objectiveActionTextActive,
+                    ]}
+                  >
+                    ✕
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    );
+  };
 
   const renderMealBlock = (mealKey: MealType) => {
     const mealInfo = MEAL_TYPES.find((m) => m.key === mealKey);
@@ -854,7 +1275,7 @@ export default function QuickRegistrationModal({
           <View style={styles.formSection}>
             <Text style={styles.formLabel}>Como te sentiste?</Text>
             <View style={styles.emotionGrid}>
-              {EMOTIONS.slice(0, 12).map((e) => (
+              {moodOptions.map((e) => (
                 <EmotionPill
                   key={e.label}
                   label={e.label}
@@ -885,7 +1306,7 @@ export default function QuickRegistrationModal({
         return (
           <View style={styles.formSection}>
             <Text style={styles.formLabel}>Com quem estiveste?</Text>
-            {renderContextChips()}
+            {renderConfiguredContextChips()}
             <TextInput
               style={styles.input}
               value={socialTitle}
@@ -921,7 +1342,7 @@ export default function QuickRegistrationModal({
         return (
           <View style={styles.formSection}>
             <Text style={styles.formLabel}>Onde foste?</Text>
-            {renderContextChips()}
+            {renderConfiguredContextChips()}
             <TextInput
               style={styles.input}
               value={localTitle}
@@ -1003,7 +1424,7 @@ export default function QuickRegistrationModal({
             </View>
             {deepMode && (
               <View style={styles.deepFields}>
-                {renderContextChips()}
+                {renderConfiguredContextChips()}
                 <View style={styles.halfRow}>
                   <TextInput style={[styles.input, styles.halfInput]} value={mediaWithWho} onChangeText={setMediaWithWho} placeholder="Com quem" placeholderTextColor={theme.taupeLight} />
                   <TextInput style={[styles.input, styles.halfInput]} value={mediaWhere} onChangeText={setMediaWhere} placeholder="Onde" placeholderTextColor={theme.taupeLight} />
@@ -1034,7 +1455,7 @@ export default function QuickRegistrationModal({
           <View style={styles.formSection}>
             <Text style={styles.formLabel}>O que completaste?</Text>
             <View style={styles.habitsGrid}>
-              {nb.habits.slice(0, deepMode ? nb.habits.length : 8).map((h) => {
+              {availableHabits.slice(0, deepMode ? availableHabits.length : 8).map((h) => {
                 const isOn = habitToggles[h.id] ?? h.completed;
                 return (
                   <TouchableOpacity
@@ -1084,7 +1505,84 @@ export default function QuickRegistrationModal({
           <View style={styles.formSection}>
             <Text style={styles.formLabel}>O que comeste?</Text>
             {(["breakfast", "lunch", "dinner"] as MealType[]).map((m) => renderMealBlock(m))}
-            {renderContextChips()}
+            {activeFoodMealKey && activeFoodMealState && (
+              <View style={styles.deepFields}>
+                <Text style={styles.deepLabel}>Detalhes de {MEAL_TYPES.find((meal) => meal.key === activeFoodMealKey)?.label?.toLowerCase()}</Text>
+                <View style={styles.chipsRow}>
+                  {CUISINE_TYPES.map((cuisine) => {
+                    const isActive = activeFoodMealState.cuisineType === cuisine;
+                    return (
+                      <TouchableOpacity
+                        key={cuisine}
+                        style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#C4916A", borderColor: catInfo?.color ?? "#C4916A" }]}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          updateMealField(activeFoodMealKey, "cuisineType", isActive ? undefined : cuisine);
+                        }}
+                      >
+                        <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{cuisine}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <TextInput
+                  style={styles.input}
+                  value={activeFoodMealState.dishName || ""}
+                  onChangeText={(value) => updateMealField(activeFoodMealKey, "dishName", value)}
+                  placeholder="Que prato?"
+                  placeholderTextColor={theme.taupeLight}
+                />
+
+                <View style={styles.halfRow}>
+                  <TextInput
+                    style={[styles.input, styles.halfInput]}
+                    value={activeFoodMealState.mealTime || ""}
+                    onChangeText={(value) => updateMealField(activeFoodMealKey, "mealTime", value)}
+                    placeholder="Hora (HH:MM)"
+                    placeholderTextColor={theme.taupeLight}
+                    keyboardType="numbers-and-punctuation"
+                    maxLength={5}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.halfInput]}
+                    value={activeFoodMealState.location || foodLocation}
+                    onChangeText={(value) => {
+                      updateMealField(activeFoodMealKey, "location", value);
+                      setFoodLocation(value);
+                    }}
+                    placeholder="Onde"
+                    placeholderTextColor={theme.taupeLight}
+                  />
+                </View>
+
+                <Text style={styles.deepLabel}>Grupo social</Text>
+                <View style={styles.chipsRow}>
+                  {SOCIAL_GROUPS.map((group) => {
+                    const isActive = activeFoodMealState.socialGroup === group;
+                    return (
+                      <TouchableOpacity
+                        key={group}
+                        style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#C4916A", borderColor: catInfo?.color ?? "#C4916A" }]}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          updateMealField(activeFoodMealKey, "socialGroup", isActive ? undefined : group as SocialGroup);
+                        }}
+                      >
+                        <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{group}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+            {renderObjectiveConfirmations()}
+            {foodObjectiveWarnings.map((warning) => (
+              <View key={warning} style={styles.objectiveWarning}>
+                <Text style={styles.objectiveWarningText}>{warning}</Text>
+              </View>
+            ))}
+            {renderConfiguredContextChips()}
             <View style={styles.halfRow}>
               <TextInput
                 style={[styles.input, styles.halfInput]}
@@ -1124,32 +1622,52 @@ export default function QuickRegistrationModal({
             <View style={styles.sleepTimeRow}>
               <View style={styles.sleepTimeBlock}>
                 <Text style={styles.sleepTimeLabel}>🌙 Deitei-me</Text>
-                <View style={styles.timeRow}>
-                  <Clock size={14} color={theme.taupe} />
-                  <TextInput
-                    style={styles.timeInput}
-                    value={sleepBedTime}
-                    onChangeText={setSleepBedTime}
-                    placeholder="23:30"
-                    placeholderTextColor={theme.taupeLight}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                  />
+                <View style={styles.sleepPillsRow}>
+                  {SLEEP_BEDTIME_OPTIONS.map((option) => {
+                    const isActive = sleepBedTimePill === option.label;
+                    return (
+                      <TouchableOpacity
+                        key={option.label}
+                        style={[
+                          styles.sleepPill,
+                          isActive && { backgroundColor: theme.gold, borderColor: theme.warmBrown },
+                        ]}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setSleepBedTimePill((current) => current === option.label ? "" : option.label);
+                        }}
+                      >
+                        <Text style={[styles.sleepPillLabel, isActive && styles.sleepPillLabelActive]}>
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
               <View style={styles.sleepTimeBlock}>
                 <Text style={styles.sleepTimeLabel}>☀️ Acordei</Text>
-                <View style={styles.timeRow}>
-                  <Clock size={14} color={theme.taupe} />
-                  <TextInput
-                    style={styles.timeInput}
-                    value={sleepWakeTime}
-                    onChangeText={setSleepWakeTime}
-                    placeholder="07:30"
-                    placeholderTextColor={theme.taupeLight}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                  />
+                <View style={styles.sleepPillsRow}>
+                  {SLEEP_WAKETIME_OPTIONS.map((option) => {
+                    const isActive = sleepWakeTimePill === option.label;
+                    return (
+                      <TouchableOpacity
+                        key={option.label}
+                        style={[
+                          styles.sleepPill,
+                          isActive && { backgroundColor: theme.gold, borderColor: theme.warmBrown },
+                        ]}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setSleepWakeTimePill((current) => current === option.label ? "" : option.label);
+                        }}
+                      >
+                        <Text style={[styles.sleepPillLabel, isActive && styles.sleepPillLabelActive]}>
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
             </View>
@@ -1157,26 +1675,61 @@ export default function QuickRegistrationModal({
             <View style={styles.sleepHoursRow}>
               <Text style={styles.sleepHoursLabel}>Horas dormidas</Text>
               <View style={styles.sleepHoursInput}>
-                <TextInput
-                  style={styles.sleepHoursValue}
-                  value={sleepHours}
-                  onChangeText={setSleepHours}
-                  placeholder="—"
-                  placeholderTextColor={theme.taupeLight}
-                  keyboardType="decimal-pad"
-                  maxLength={4}
-                />
+                <Text style={styles.sleepHoursValue}>{sleepHours || "—"}</Text>
                 <Text style={styles.sleepHoursUnit}>h</Text>
               </View>
             </View>
+
+            {sleepHoursBadge && (
+              <View style={[styles.sleepBadge, { backgroundColor: sleepHoursBadge.backgroundColor }]}>
+                <Text style={[styles.sleepBadgeText, { color: sleepHoursBadge.color }]}>
+                  {sleepHoursBadge.label}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.ratingRow}>
               <Text style={styles.ratingLabel}>Qualidade</Text>
               <RatingStars rating={sleepQuality} onRate={setSleepQuality} size={26} />
             </View>
 
+            {renderObjectiveConfirmations()}
+
             {deepMode && (
               <View style={styles.deepFields}>
+                <Text style={styles.deepLabel}>Hora exata (opcional)</Text>
+                <View style={styles.sleepTimeRow}>
+                  <View style={styles.sleepTimeBlock}>
+                    <Text style={styles.sleepTimeHint}>Deitei-me</Text>
+                    <View style={styles.timeRow}>
+                      <Clock size={14} color={theme.taupe} />
+                      <TextInput
+                        style={styles.timeInput}
+                        value={sleepBedTime}
+                        onChangeText={setSleepBedTime}
+                        placeholder="23:30"
+                        placeholderTextColor={theme.taupeLight}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.sleepTimeBlock}>
+                    <Text style={styles.sleepTimeHint}>Acordei</Text>
+                    <View style={styles.timeRow}>
+                      <Clock size={14} color={theme.taupe} />
+                      <TextInput
+                        style={styles.timeInput}
+                        value={sleepWakeTime}
+                        onChangeText={setSleepWakeTime}
+                        placeholder="07:30"
+                        placeholderTextColor={theme.taupeLight}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                      />
+                    </View>
+                  </View>
+                </View>
                 <TextInput
                   style={styles.textArea}
                   value={sleepNote}
@@ -1229,6 +1782,154 @@ export default function QuickRegistrationModal({
               textAlignVertical="top"
               testID="quick-thought-text"
             />
+          </View>
+        );
+
+      case "sports":
+        return (
+          <View style={styles.formSection}>
+            <Text style={styles.formLabel}>Que desporto viste?</Text>
+            <View style={styles.chipsRow}>
+              {SPORTS_TYPES.map((sport) => {
+                const isActive = sportsType === sport.key;
+                return (
+                  <TouchableOpacity
+                    key={sport.key}
+                    style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#4A8B6A", borderColor: catInfo?.color ?? "#4A8B6A" }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setSportsType((current) => current === sport.key ? "" : sport.key);
+                    }}
+                  >
+                    <Text style={styles.chipEmoji}>{sport.emoji}</Text>
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{sport.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput style={styles.input} value={sportsCompetition} onChangeText={setSportsCompetition} placeholder="Competição" placeholderTextColor={theme.taupeLight} />
+            <TextInput style={styles.input} value={sportsTeams} onChangeText={setSportsTeams} placeholder="Confronto / equipas" placeholderTextColor={theme.taupeLight} />
+            {deepMode && (
+              <View style={styles.deepFields}>
+                <TextInput style={styles.input} value={sportsResult} onChangeText={setSportsResult} placeholder="Resultado" placeholderTextColor={theme.taupeLight} />
+                <TextInput style={styles.input} value={sportsSupportedTeam} onChangeText={setSportsSupportedTeam} placeholder="Equipa apoiada" placeholderTextColor={theme.taupeLight} />
+                <TextInput style={styles.input} value={sportsEmotion} onChangeText={setSportsEmotion} placeholder="Emoção sentida" placeholderTextColor={theme.taupeLight} />
+                <TextInput style={styles.textArea} value={sportsNote} onChangeText={setSportsNote} placeholder="Nota opcional..." placeholderTextColor={theme.taupeLight} multiline textAlignVertical="top" />
+              </View>
+            )}
+          </View>
+        );
+
+      case "news":
+        return (
+          <View style={styles.formSection}>
+            <Text style={styles.formLabel}>Que notícia marcou o teu dia?</Text>
+            <TextInput style={styles.input} value={newsTitle} onChangeText={setNewsTitle} placeholder="Título da notícia" placeholderTextColor={theme.taupeLight} />
+            <TextInput style={styles.input} value={newsSource} onChangeText={setNewsSource} placeholder="Fonte (opcional)" placeholderTextColor={theme.taupeLight} />
+            <Text style={styles.deepLabel}>Categoria</Text>
+            <View style={styles.chipsRow}>
+              {NEWS_CATEGORIES.map((item) => {
+                const isActive = newsCategory === item;
+                return (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#5A6E8C", borderColor: catInfo?.color ?? "#5A6E8C" }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setNewsCategory((current) => current === item ? "" : item);
+                    }}
+                  >
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{item}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={styles.deepLabel}>Impacto</Text>
+            <View style={styles.chipsRow}>
+              {NEWS_IMPACT.map((item) => {
+                const isActive = newsImpact === item;
+                return (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#5A6E8C", borderColor: catInfo?.color ?? "#5A6E8C" }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setNewsImpact((current) => current === item ? "" : item);
+                    }}
+                  >
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{item}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={styles.deepLabel}>Relevância pessoal</Text>
+            <View style={styles.chipsRow}>
+              {NEWS_RELEVANCE.map((item) => {
+                const isActive = newsRelevance === item;
+                return (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#5A6E8C", borderColor: catInfo?.color ?? "#5A6E8C" }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setNewsRelevance((current) => current === item ? "" : item);
+                    }}
+                  >
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{item}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {deepMode && (
+              <View style={styles.deepFields}>
+                <TextInput style={styles.textArea} value={newsNote} onChangeText={setNewsNote} placeholder="Nota / reflexão..." placeholderTextColor={theme.taupeLight} multiline textAlignVertical="top" />
+              </View>
+            )}
+          </View>
+        );
+
+      case "pc":
+        return (
+          <View style={styles.formSection}>
+            <Text style={styles.formLabel}>Como usaste o PC?</Text>
+            <View style={styles.chipsRow}>
+              {PC_TYPES.map((item) => {
+                const isActive = pcType === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[styles.chip, isActive && { backgroundColor: catInfo?.color ?? "#7E6EC4", borderColor: catInfo?.color ?? "#7E6EC4" }]}
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setPcType((current) => current === item.key ? "" : item.key);
+                    }}
+                  >
+                    <Text style={styles.chipEmoji}>{item.emoji}</Text>
+                    <Text style={[styles.chipLabel, isActive && styles.chipLabelActive]}>{item.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              style={styles.input}
+              value={pcSubCategory}
+              onChangeText={setPcSubCategory}
+              placeholder={pcType === "gaming" ? "Jogo" : pcType === "trabalho" || pcType === "estudo" ? "No quê?" : pcType === "conteudo" ? "O quê?" : "Detalhe opcional"}
+              placeholderTextColor={theme.taupeLight}
+            />
+            <TextInput
+              style={styles.input}
+              value={pcDuration}
+              onChangeText={setPcDuration}
+              placeholder="Duração (minutos)"
+              placeholderTextColor={theme.taupeLight}
+              keyboardType="number-pad"
+            />
+            {deepMode && (
+              <View style={styles.deepFields}>
+                <TextInput style={styles.textArea} value={pcNote} onChangeText={setPcNote} placeholder="Nota opcional..." placeholderTextColor={theme.taupeLight} multiline textAlignVertical="top" />
+              </View>
+            )}
           </View>
         );
 
@@ -1827,6 +2528,80 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  objectiveSection: {
+    gap: 10,
+  },
+  objectiveCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    backgroundColor: theme.cream,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  objectiveCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  objectiveEmoji: {
+    fontSize: 18,
+  },
+  objectiveLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: theme.deepBrown,
+  },
+  objectiveActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  objectiveActionButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.white,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  objectiveActionButtonPositive: {
+    backgroundColor: theme.success,
+    borderColor: theme.success,
+  },
+  objectiveActionButtonNegative: {
+    backgroundColor: theme.error,
+    borderColor: theme.error,
+  },
+  objectiveActionText: {
+    fontSize: 16,
+    fontWeight: "800" as const,
+    color: theme.taupe,
+  },
+  objectiveActionTextActive: {
+    color: theme.white,
+  },
+  objectiveWarning: {
+    backgroundColor: theme.errorLight,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: theme.error,
+  },
+  objectiveWarningText: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: theme.error,
+    lineHeight: 18,
+  },
   sleepTimeRow: {
     flexDirection: "row",
     gap: 12,
@@ -1839,6 +2614,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600" as const,
     color: theme.darkBrown,
+  },
+  sleepTimeHint: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: theme.taupe,
+  },
+  sleepPillsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  sleepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: theme.cream,
+    borderWidth: 1.5,
+    borderColor: theme.sand,
+  },
+  sleepPillLabel: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: theme.darkBrown,
+  },
+  sleepPillLabelActive: {
+    color: theme.white,
   },
   sleepHoursRow: {
     flexDirection: "row",
@@ -1872,5 +2673,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600" as const,
     color: theme.taupe,
+  },
+  sleepBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  sleepBadgeText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
   },
 });

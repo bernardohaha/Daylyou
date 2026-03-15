@@ -15,6 +15,7 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="entries" />
       <Stack.Screen name="notebook/[date]" />
       <Stack.Screen name="notebook/mood/[date]" />
       <Stack.Screen name="notebook/habits/[date]" />

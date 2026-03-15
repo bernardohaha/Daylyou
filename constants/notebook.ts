@@ -1,3 +1,5 @@
+import type { SocialGroup, UserObjective } from "@/types/notebook";
+
 export const EMOTIONS = [
   { label: "Feliz", emoji: "😊" },
   { label: "Calmo", emoji: "😌" },
@@ -81,6 +83,9 @@ export const NOTEBOOK_PAGES = [
   { key: "multimedia", label: "Média", icon: "🎬", description: "O que viste/ouviste" },
   { key: "novidades", label: "Novidades", icon: "✨", description: "Algo novo" },
   { key: "social", label: "Social", icon: "👥", description: "Com quem estiveste" },
+  { key: "sports", label: "Desporto", icon: "⚽", description: "O que acompanhaste" },
+  { key: "news", label: "Notícias", icon: "📰", description: "O que te marcou" },
+  { key: "pc", label: "PC", icon: "💻", description: "Como usaste o PC" },
 ];
 
 export const QUICK_CATEGORIES = [
@@ -96,6 +101,9 @@ export const EXTRA_CATEGORIES = [
   { key: "food" as const, label: "Alimentação", emoji: "🍽️", color: "#C4916A", colorLight: "#F5EBE1" },
   { key: "sleep" as const, label: "Sono", emoji: "😴", color: "#8B7EC4", colorLight: "#EDEAF5" },
   { key: "thought" as const, label: "Pensamento", emoji: "💭", color: "#7E9E6A", colorLight: "#E8F0E1" },
+  { key: "sports" as const, label: "Desporto", emoji: "⚽", color: "#4A8B6A", colorLight: "#E4F0E8" },
+  { key: "news" as const, label: "Notícias", emoji: "📰", color: "#5A6E8C", colorLight: "#E8EDF5" },
+  { key: "pc" as const, label: "PC", emoji: "💻", color: "#7E6EC4", colorLight: "#EDE4F5" },
 ];
 
 export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: string; emoji: string }> = {
@@ -108,6 +116,9 @@ export const CATEGORY_COLOR_MAP: Record<string, { color: string; colorLight: str
   food: { color: "#C4916A", colorLight: "#F5EBE1", emoji: "🍽️" },
   sleep: { color: "#8B7EC4", colorLight: "#EDEAF5", emoji: "😴" },
   thought: { color: "#7E9E6A", colorLight: "#E8F0E1", emoji: "💭" },
+  sports: { color: "#4A8B6A", colorLight: "#E4F0E8", emoji: "⚽" },
+  news: { color: "#5A6E8C", colorLight: "#E8EDF5", emoji: "📰" },
+  pc: { color: "#7E6EC4", colorLight: "#EDE4F5", emoji: "💻" },
 };
 
 export const CONVERSATIONAL_LABELS: Record<string, {
@@ -157,6 +168,18 @@ export const CONVERSATIONAL_LABELS: Record<string, {
   thought: {
     modalTitle: "O que pensaste?",
     timelinePrefix: (title: string) => `Pensei em ${title.toLowerCase()}...`,
+  },
+  sports: {
+    modalTitle: "Que desporto viste?",
+    timelinePrefix: (title: string) => title,
+  },
+  news: {
+    modalTitle: "Que notícia marcou o teu dia?",
+    timelinePrefix: (title: string) => title,
+  },
+  pc: {
+    modalTitle: "Como usaste o PC?",
+    timelinePrefix: (title: string) => title,
   },
 };
 
@@ -210,6 +233,80 @@ export const LIQUID_TYPES = [
   { key: "agua" as const, label: "Água", emoji: "💧" },
   { key: "sumo" as const, label: "Sumo", emoji: "🧃" },
   { key: "alcool" as const, label: "Álcool", emoji: "🍷" },
+];
+
+export const SPORTS_TYPES = [
+  { key: "futebol", label: "Futebol", emoji: "⚽" },
+  { key: "f1", label: "F1", emoji: "🏎️" },
+  { key: "nba", label: "NBA", emoji: "🏀" },
+  { key: "ufc", label: "UFC", emoji: "🥊" },
+  { key: "tenis", label: "Ténis", emoji: "🎾" },
+  { key: "outro", label: "Outro", emoji: "🏆" },
+];
+
+export const NEWS_CATEGORIES = [
+  "IA",
+  "Política",
+  "Cripto",
+  "Economia",
+  "Tecnologia",
+  "Desporto",
+  "Geopolítica",
+  "Ciência",
+];
+
+export const NEWS_IMPACT = ["Baixo", "Interessante", "Importante", "Histórico"];
+
+export const NEWS_RELEVANCE = ["Irrelevante", "Curioso", "Relevante", "Muito relevante"];
+
+export const PC_TYPES = [
+  { key: "gaming", label: "Gaming", emoji: "🎮" },
+  { key: "trabalho", label: "Trabalho", emoji: "💻" },
+  { key: "estudo", label: "Estudo", emoji: "📚" },
+  { key: "conteudo", label: "Conteúdo", emoji: "🎬" },
+  { key: "navegacao", label: "Navegação", emoji: "🌐" },
+  { key: "aprender", label: "Aprender", emoji: "🧠" },
+];
+
+export const CUISINE_TYPES = [
+  "Portuguesa",
+  "Italiana",
+  "Mexicana",
+  "Japonesa",
+  "Indiana",
+  "Fast Food",
+  "Chinesa",
+  "Grega",
+  "Americana",
+  "Outra",
+];
+
+export const SOCIAL_GROUPS: SocialGroup[] = [
+  "sozinho",
+  "família",
+  "amigos",
+  "colegas",
+  "parceiro",
+];
+
+export const DAY_TAGS_PREDEFINED = [
+  { key: "cinema", label: "Dia de cinema", emoji: "🎬" },
+  { key: "produtivo", label: "Dia produtivo", emoji: "💻" },
+  { key: "social", label: "Dia social", emoji: "👥" },
+  { key: "tranquilo", label: "Dia tranquilo", emoji: "😌" },
+  { key: "dificil", label: "Dia difícil", emoji: "🌧️" },
+  { key: "aprendizagem", label: "Dia de aprendizagem", emoji: "🧠" },
+  { key: "gastronomico", label: "Dia gastronómico", emoji: "🍜" },
+  { key: "desportivo", label: "Dia desportivo", emoji: "⚽" },
+  { key: "especial", label: "Dia especial", emoji: "✨" },
+  { key: "nao_fazer_nada", label: "Dia de não fazer nada", emoji: "🛋️" },
+];
+
+export const OBJECTIVES_PREDEFINED: Array<Omit<UserObjective, "isActive" | "targetValue">> = [
+  { id: "wake_early", label: "Acordar antes das 10h", emoji: "☀️", cardCategory: "sleep" },
+  { id: "only_water", label: "Só beber água", emoji: "💧", cardCategory: "food" },
+  { id: "no_fastfood", label: "Sem fast food", emoji: "🥗", cardCategory: "food" },
+  { id: "no_alcohol", label: "Sem álcool", emoji: "🚫🍷", cardCategory: "food" },
 ];
 
 export const THOUGHT_TYPES = [

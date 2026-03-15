@@ -26,6 +26,36 @@ function createEmptyNotebook(date: string, customHabits: CustomHabit[]): DailyNo
     novidades: [],
     social: [],
     timeline: [],
+    dayTags: [],
+    objectives: [],
+  };
+}
+
+function normalizeNotebook(
+  notebook: Partial<DailyNotebook> | undefined,
+  date: string,
+  customHabits: CustomHabit[]
+): DailyNotebook {
+  const empty = createEmptyNotebook(date, customHabits);
+  const incoming = notebook ?? {};
+
+  return {
+    ...empty,
+    ...incoming,
+    date,
+    mood: {
+      ...empty.mood,
+      ...(incoming.mood ?? {}),
+    },
+    habits: incoming.habits ?? empty.habits,
+    multimedia: incoming.multimedia ?? empty.multimedia,
+    novidades: incoming.novidades ?? empty.novidades,
+    social: incoming.social ?? empty.social,
+    timeline: incoming.timeline ?? empty.timeline,
+    tags: incoming.tags ?? empty.tags,
+    photos: incoming.photos ?? empty.photos,
+    dayTags: incoming.dayTags ?? empty.dayTags,
+    objectives: incoming.objectives ?? empty.objectives,
   };
 }
 
@@ -96,7 +126,7 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
 
   const getOrCreateNotebook = useCallback(
     (date: string): DailyNotebook => {
-      if (notebooks[date]) return notebooks[date];
+      if (notebooks[date]) return normalizeNotebook(notebooks[date], date, customHabits);
       return createEmptyNotebook(date, customHabits);
     },
     [notebooks, customHabits]
@@ -104,13 +134,15 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
 
   const updateNotebook = useCallback(
     (date: string, updates: Partial<DailyNotebook>) => {
-      const current = notebooks[date] || createEmptyNotebook(date, customHabits);
-      const updated = { ...current, ...updates };
-      const newNotebooks = { ...notebooks, [date]: updated };
-      setNotebooks(newNotebooks);
-      saveMutation.mutate(newNotebooks);
+      setNotebooks((currentNotebooks) => {
+        const current = normalizeNotebook(currentNotebooks[date], date, customHabits);
+        const updated = { ...current, ...updates };
+        const newNotebooks = { ...currentNotebooks, [date]: updated };
+        saveMutation.mutate(newNotebooks);
+        return newNotebooks;
+      });
     },
-    [notebooks, customHabits, saveMutation]
+    [customHabits, saveMutation]
   );
 
   const updateMood = useCallback(
@@ -123,12 +155,22 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
   const toggleHabit = useCallback(
     (date: string, habitId: string) => {
       const nb = getOrCreateNotebook(date);
-      const habits = nb.habits.map((h) =>
-        h.id === habitId ? { ...h, completed: !h.completed } : h
-      );
+      const existingHabit = nb.habits.find((h) => h.id === habitId);
+      let habits = nb.habits;
+
+      if (existingHabit) {
+        habits = nb.habits.map((h) =>
+          h.id === habitId ? { ...h, completed: !h.completed } : h
+        );
+      } else {
+        const configuredHabit = [...DEFAULT_HABITS, ...customHabits].find((habit) => habit.id === habitId);
+        if (!configuredHabit) return;
+        habits = [...nb.habits, { ...configuredHabit, completed: true }];
+      }
+
       updateNotebook(date, { habits });
     },
-    [getOrCreateNotebook, updateNotebook]
+    [customHabits, getOrCreateNotebook, updateNotebook]
   );
 
   const addMultimedia = useCallback(
@@ -215,17 +257,26 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
   );
 
   const closeDay = useCallback(
-    (date: string, data: { comment: string; rating: number; keyMoments: string[]; photos: string[] }) => {
+    (date: string, data: { comment: string; rating: number; keyMoments: string[]; photos: string[]; dayTags?: string[] }) => {
+      const nb = getOrCreateNotebook(date);
+      const keyMomentSet = new Set(data.keyMoments);
+      const syncedTimeline = (nb.timeline || []).map((entry) => ({
+        ...entry,
+        isHighlight: keyMomentSet.has(entry.id),
+      }));
+
       updateNotebook(date, {
         isClosed: true,
         closedComment: data.comment,
         dayRating: data.rating,
         keyMoments: data.keyMoments,
         photos: data.photos,
+        dayTags: data.dayTags ?? nb.dayTags ?? [],
+        timeline: syncedTimeline,
       });
       console.log("[NotebookProvider] Day closed", date);
     },
-    [updateNotebook]
+    [getOrCreateNotebook, updateNotebook]
   );
 
   const updateDayCover = useCallback(

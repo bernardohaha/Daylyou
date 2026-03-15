@@ -20,6 +20,22 @@ export interface CustomHabit {
   icon: string;
 }
 
+export type ObjectiveCardCategory = 'sleep' | 'food' | 'custom';
+
+export interface UserObjective {
+  id: string;
+  label: string;
+  emoji: string;
+  cardCategory: ObjectiveCardCategory;
+  isActive: boolean;
+  targetValue?: string;
+}
+
+export interface DailyObjectiveStatus {
+  objectiveId: string;
+  met: boolean;
+}
+
 export interface MultimediaEntry {
   id: string;
   type: 'movie' | 'series' | 'podcast' | 'book';
@@ -55,7 +71,19 @@ export interface SocialEntry {
   photos: string[];
 }
 
-export type TimelineCategory = 'mood' | 'social' | 'local' | 'media' | 'habits' | 'activities' | 'food' | 'sleep' | 'thought';
+export type TimelineCategory =
+  | 'mood'
+  | 'social'
+  | 'local'
+  | 'media'
+  | 'habits'
+  | 'activities'
+  | 'food'
+  | 'sleep'
+  | 'thought'
+  | 'sports'
+  | 'news'
+  | 'pc';
 
 export type DayPart = 'morning' | 'afternoon' | 'night';
 
@@ -63,10 +91,15 @@ export type MealType = 'breakfast' | 'lunch' | 'dinner';
 export type FoodType = 'caseiro' | 'restaurante' | 'fastfood' | 'restos';
 export type LiquidType = 'agua' | 'sumo' | 'alcool';
 export type ThoughtType = 'frase' | 'conversa' | 'dialogo_filme' | 'ideia';
+export type SocialGroup = 'sozinho' | 'família' | 'amigos' | 'colegas' | 'parceiro';
 
 export interface MealEntry {
   meal: MealType;
   foodType?: FoodType;
+  cuisineType?: string;
+  dishName?: string;
+  mealTime?: string;
+  socialGroup?: SocialGroup;
   liquids: LiquidType[];
   hasDessert: boolean;
   location?: string;
@@ -75,6 +108,8 @@ export interface MealEntry {
 }
 
 export interface SleepData {
+  bedTimePill?: string;
+  wakeTimePill?: string;
   bedTime?: string;
   wakeTime?: string;
   hoursSlept?: number;
@@ -85,6 +120,29 @@ export interface SleepData {
 export interface ThoughtData {
   type: ThoughtType;
   text: string;
+}
+
+export interface SportsData {
+  sportType: string;
+  competition?: string;
+  teams?: string;
+  result?: string;
+  supportedTeam?: string;
+  emotion?: string;
+}
+
+export interface NewsData {
+  title: string;
+  source?: string;
+  category: string;
+  impact: string;
+  personalRelevance: string;
+}
+
+export interface PcData {
+  type: string;
+  subCategory?: string;
+  duration?: number;
 }
 
 export interface TimelineEntry {
@@ -102,6 +160,9 @@ export interface TimelineEntry {
   mealData?: MealEntry;
   sleepData?: SleepData;
   thoughtData?: ThoughtData;
+  sportsData?: SportsData;
+  newsData?: NewsData;
+  pcData?: PcData;
 }
 
 export interface DailyNotebook {
@@ -119,4 +180,6 @@ export interface DailyNotebook {
   isClosed?: boolean;
   closedComment?: string;
   keyMoments?: string[];
+  dayTags?: string[];
+  objectives?: DailyObjectiveStatus[];
 }
