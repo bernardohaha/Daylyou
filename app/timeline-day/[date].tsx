@@ -21,8 +21,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
-import { CATEGORY_COLOR_MAP } from "@/constants/notebook";
-import { TimelineEntry, DayPart } from "@/types/notebook";
+import { CATEGORY_COLOR_MAP, QUICK_CATEGORIES } from "@/constants/notebook";
+import { TimelineEntry, DayPart, TimelineCategory } from "@/types/notebook";
+import QuickRegistrationModal from "@/components/QuickRegistrationModal";
 
 const BLOCKS: { key: DayPart; label: string; emoji: string; hours: string[] }[] = [
   {
@@ -55,6 +56,8 @@ export default function TimelineDayOrganizerScreen() {
   const [draggingEntry, setDraggingEntry] = useState<TimelineEntry | null>(null);
   const [highlightedBlock, setHighlightedBlock] = useState<DayPart | null>(null);
   const [tapEntry, setTapEntry] = useState<TimelineEntry | null>(null);
+  const [slotPick, setSlotPick] = useState<{ hour: string; block: DayPart } | null>(null);
+  const [quickModal, setQuickModal] = useState<{ category: TimelineCategory; hour: string; block: DayPart } | null>(null);
 
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -210,6 +213,7 @@ export default function TimelineDayOrganizerScreen() {
                 setExpandedBlock(expandedBlock === block.key ? null : block.key)
               }
               onAssignHour={assignToHour}
+              onHourPress={(hour, blockKey) => setSlotPick({ hour, block: blockKey })}
               onLayout={(e) => {
                 blockLayouts.current[block.key] = {
                   y: e.nativeEvent.layout.y,
@@ -225,6 +229,51 @@ export default function TimelineDayOrganizerScreen() {
           <Animated.View style={ghostStyle} pointerEvents="none">
             <EntryChip entry={draggingEntry} />
           </Animated.View>
+        )}
+
+        {/* Picker de categoria para slot horário */}
+        {slotPick && (
+          <View style={styles.tapOverlay}>
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              onPress={() => setSlotPick(null)}
+              activeOpacity={1}
+            />
+            <View style={styles.tapModal}>
+              <Text style={styles.tapModalTitle}>⏰ {slotPick.hour.slice(0, 2)}h — O que fizeste?</Text>
+              <View style={styles.categoryGrid}>
+                {QUICK_CATEGORIES.map((cat) => (
+                  <TouchableOpacity
+                    key={cat.key}
+                    style={[styles.categoryCell, { backgroundColor: cat.colorLight }]}
+                    onPress={() => {
+                      setQuickModal({ category: cat.key as TimelineCategory, hour: slotPick.hour, block: slotPick.block });
+                      setSlotPick(null);
+                    }}
+                  >
+                    <Text style={styles.categoryCellEmoji}>{cat.emoji}</Text>
+                    <Text style={[styles.categoryCellLabel, { color: cat.color }]}>{cat.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TouchableOpacity onPress={() => setSlotPick(null)} style={styles.tapModalCancel}>
+                <Text style={styles.tapModalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* QuickRegistrationModal com hora pré-preenchida */}
+        {quickModal && (
+          <QuickRegistrationModal
+            visible
+            category={quickModal.category}
+            date={date}
+            defaultTime={quickModal.hour}
+            defaultDayPart={quickModal.block}
+            onClose={() => setQuickModal(null)}
+            onSaved={() => setQuickModal(null)}
+          />
         )}
 
         {/* Modal de atribuição por tap */}
@@ -336,6 +385,7 @@ function DayBlock({
   highlighted,
   onToggleExpand,
   onAssignHour,
+  onHourPress,
   onLayout,
 }: {
   block: typeof BLOCKS[0];
@@ -345,6 +395,7 @@ function DayBlock({
   highlighted: boolean;
   onToggleExpand: () => void;
   onAssignHour: (entry: TimelineEntry, hour: string) => void;
+  onHourPress: (hour: string, block: DayPart) => void;
   onLayout: (e: any) => void;
 }) {
   const totalCount = entries.length + hourEntries.length;
@@ -378,14 +429,22 @@ function DayBlock({
       {/* Camada 2: slots horários */}
       {expanded && block.hours.map((hour) => {
         const entriesAtHour = hourEntries.filter((e) => e.time === hour);
+        const isEmpty = entriesAtHour.length === 0;
         return (
-          <TouchableOpacity key={hour} style={styles.hourSlot} onPress={() => {}}>
+          <TouchableOpacity
+            key={hour}
+            style={styles.hourSlot}
+            onPress={() => { if (isEmpty) onHourPress(hour, block.key); }}
+            activeOpacity={isEmpty ? 0.6 : 1}
+          >
             <Text style={styles.hourLabel}>{hour.slice(0, 2)}h</Text>
-            {entriesAtHour.map((e) => {
+            {isEmpty ? (
+              <Text style={styles.hourEmptyHint}>+ adicionar</Text>
+            ) : entriesAtHour.map((e) => {
               const color = CATEGORY_COLOR_MAP[e.category];
               return (
                 <View key={e.id} style={styles.hourEntry}>
-                  <Text>{e.emoji ?? color?.emoji ?? "📌"} {e.title}</Text>
+                  <Text style={styles.hourEntryText}>{e.emoji ?? color?.emoji ?? "📌"} {e.title}</Text>
                 </View>
               );
             })}
@@ -452,6 +511,22 @@ const styles = StyleSheet.create({
   },
   hourLabel: { width: 32, fontSize: 13, color: theme.taupe, fontWeight: "600" },
   hourEntry: { flex: 1 },
+  hourEntryText: { fontSize: 14, color: theme.deepBrown },
+  hourEmptyHint: { fontSize: 13, color: theme.taupeLight, fontStyle: "italic" },
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  categoryCell: {
+    width: "30%" as any,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderRadius: 12,
+    gap: 4,
+  },
+  categoryCellEmoji: { fontSize: 20 },
+  categoryCellLabel: { fontSize: 11, fontWeight: "600", textAlign: "center" },
   // Modal de tap
   tapOverlay: {
     ...StyleSheet.absoluteFillObject,

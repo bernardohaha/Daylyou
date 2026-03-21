@@ -60,6 +60,7 @@ import {
 import { getPeopleFromDay, getLocationsFromDay } from "@/utils/dayContext";
 import RatingStars from "@/components/RatingStars";
 import EmotionPill from "@/components/EmotionPill";
+import HabitDayList from "@/components/HabitDayList";
 
 const ALL_CATEGORIES = [...QUICK_CATEGORIES, ...EXTRA_CATEGORIES];
 
@@ -68,6 +69,8 @@ interface QuickRegistrationModalProps {
   category: TimelineCategory | null;
   date: string;
   existingEntry?: TimelineEntry | null;
+  defaultTime?: string;
+  defaultDayPart?: DayPart;
   onClose: () => void;
   onSaved: (entry: TimelineEntry) => void;
 }
@@ -147,6 +150,8 @@ export default function QuickRegistrationModal({
   category,
   date,
   existingEntry,
+  defaultTime,
+  defaultDayPart,
   onClose,
   onSaved,
 }: QuickRegistrationModalProps) {
@@ -398,9 +403,9 @@ export default function QuickRegistrationModal({
             break;
         }
       } else {
-        setTime(getCurrentTime());
-        setSelectedDayPart(getDefaultDayPart());
-        setUseExactTime(false);
+        setTime(defaultTime ?? getCurrentTime());
+        setSelectedDayPart(defaultDayPart ?? getDefaultDayPart());
+        setUseExactTime(!!defaultTime);
         setIsFirstTime(false);
       }
     }
@@ -651,7 +656,7 @@ export default function QuickRegistrationModal({
       case "social": return socialTitle.trim().length > 0;
       case "local": return localTitle.trim().length > 0;
       case "media": return mediaTitle.trim().length > 0;
-      case "habits": return Object.values(habitToggles).some(Boolean);
+      case "habits": return nb.habits.some(h => h.completed);
       case "activities": return activityTitle.trim().length > 0;
       case "food": {
         const anyMealHasType = Object.values(meals).some((m) => m.foodType);
@@ -730,9 +735,8 @@ export default function QuickRegistrationModal({
         break;
       }
       case "habits": {
-        const toggled = Object.entries(habitToggles).filter(([, v]) => v).map(([k]) => k);
-        toggled.forEach((hId) => toggleHabit(date, hId));
-        title = `${toggled.length} hábito${toggled.length > 1 ? "s" : ""}`;
+        const completedCount = nb.habits.filter(h => h.completed).length;
+        title = `${completedCount} hábito${completedCount !== 1 ? "s" : ""}`;
         break;
       }
       case "activities": {
@@ -1453,22 +1457,7 @@ export default function QuickRegistrationModal({
       case "habits":
         return (
           <View style={styles.formSection}>
-            <Text style={styles.formLabel}>O que completaste?</Text>
-            <View style={styles.habitsGrid}>
-              {availableHabits.slice(0, deepMode ? availableHabits.length : 8).map((h) => {
-                const isOn = habitToggles[h.id] ?? h.completed;
-                return (
-                  <TouchableOpacity
-                    key={h.id}
-                    style={[styles.habitChip, isOn && { backgroundColor: catInfo?.color ?? theme.success, borderColor: catInfo?.color ?? theme.success }]}
-                    onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handleHabitToggle(h.id); }}
-                  >
-                    <Text style={styles.habitEmoji}>{h.icon}</Text>
-                    <Text style={[styles.habitName, isOn && styles.habitNameActive]}>{h.name}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <HabitDayList date={date} hideSectionHeader />
           </View>
         );
 
