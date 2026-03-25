@@ -2,12 +2,14 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import createContextHook from "@nkzw/create-context-hook";
-import { DailyNotebook, MoodEntry, MultimediaEntry, NovidadeEntry, SocialEntry, CustomHabit, TimelineEntry } from "@/types/notebook";
+import { DailyNotebook, MoodEntry, MultimediaEntry, NovidadeEntry, SocialEntry, CustomHabit, TimelineEntry, FragmentEntry, MonthlyNotebook } from "@/types/notebook";
 import { DEFAULT_HABITS } from "@/constants/notebook";
 import { formatDateKey } from "@/utils/date";
+import { getAllMarcoItems, getAllMonths, getMonthlyNotebookStats, normalizeMonthlyNotebook } from "@/utils/monthlyNotebook";
 
 const STORAGE_KEY = "daily_notebooks";
 const CUSTOM_HABITS_KEY = "custom_habits";
+const MONTHLY_STORAGE_KEY = "monthly_notebooks";
 
 function createEmptyNotebook(date: string, customHabits: CustomHabit[]): DailyNotebook {
   const allHabits = [
@@ -26,8 +28,33 @@ function createEmptyNotebook(date: string, customHabits: CustomHabit[]): DailyNo
     novidades: [],
     social: [],
     timeline: [],
+    fragments: [],
     dayTags: [],
     objectives: [],
+  };
+}
+
+function normalizeFragment(fragment: Partial<FragmentEntry> | undefined, date: string): FragmentEntry {
+  return {
+    id: fragment?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    date: fragment?.date ?? date,
+    createdAt: fragment?.createdAt ?? new Date().toISOString(),
+    title: fragment?.title ?? "",
+    emoji: fragment?.emoji ?? "✨",
+    sentiment: fragment?.sentiment ?? "positivo",
+    duration: fragment?.duration ?? "momento",
+    story: fragment?.story ?? "",
+    photos: fragment?.photos ?? [],
+    people: fragment?.people ?? [],
+    location: fragment?.location,
+    locationName: fragment?.locationName,
+    timeContext: fragment?.timeContext,
+    tags: fragment?.tags ?? [],
+    linkedRegistos: fragment?.linkedRegistos ?? [],
+    coverPhoto: fragment?.coverPhoto,
+    dateEnd: fragment?.dateEnd,
+    isFirstTime: fragment?.isFirstTime,
+    isMarco: fragment?.isMarco,
   };
 }
 
@@ -52,6 +79,9 @@ function normalizeNotebook(
     novidades: incoming.novidades ?? empty.novidades,
     social: incoming.social ?? empty.social,
     timeline: incoming.timeline ?? empty.timeline,
+    fragments: (incoming.fragments ?? empty.fragments ?? []).map((fragment) =>
+      normalizeFragment(fragment, date)
+    ),
     tags: incoming.tags ?? empty.tags,
     photos: incoming.photos ?? empty.photos,
     dayTags: incoming.dayTags ?? empty.dayTags,
@@ -63,6 +93,7 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
   const queryClient = useQueryClient();
   const [notebooks, setNotebooks] = useState<Record<string, DailyNotebook>>({});
   const [customHabits, setCustomHabits] = useState<CustomHabit[]>([]);
+  const [monthlyNotebooks, setMonthlyNotebooks] = useState<Record<string, MonthlyNotebook>>({});
 
   const notebooksQuery = useQuery({
     queryKey: ["notebooks"],
@@ -90,6 +121,18 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     },
   });
 
+  const monthlyNotebooksQuery = useQuery({
+    queryKey: ["monthlyNotebooks"],
+    queryFn: async () => {
+      console.log("[NotebookProvider] Loading monthly notebooks");
+      const stored = await AsyncStorage.getItem(MONTHLY_STORAGE_KEY);
+      if (stored) {
+        return JSON.parse(stored) as Record<string, MonthlyNotebook>;
+      }
+      return {} as Record<string, MonthlyNotebook>;
+    },
+  });
+
   const saveMutation = useMutation({
     mutationFn: async (data: Record<string, DailyNotebook>) => {
       console.log("[NotebookProvider] Saving notebooks to storage");
@@ -112,6 +155,17 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     },
   });
 
+  const saveMonthlyMutation = useMutation({
+    mutationFn: async (data: Record<string, MonthlyNotebook>) => {
+      console.log("[NotebookProvider] Saving monthly notebooks");
+      await AsyncStorage.setItem(MONTHLY_STORAGE_KEY, JSON.stringify(data));
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["monthlyNotebooks"], data);
+    },
+  });
+
   useEffect(() => {
     if (notebooksQuery.data) {
       setNotebooks(notebooksQuery.data);
@@ -123,6 +177,12 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
       setCustomHabits(customHabitsQuery.data);
     }
   }, [customHabitsQuery.data]);
+
+  useEffect(() => {
+    if (monthlyNotebooksQuery.data) {
+      setMonthlyNotebooks(monthlyNotebooksQuery.data);
+    }
+  }, [monthlyNotebooksQuery.data]);
 
   const getOrCreateNotebook = useCallback(
     (date: string): DailyNotebook => {
@@ -145,6 +205,26 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     [customHabits, saveMutation]
   );
 
+  const getOrCreateMonthlyNotebook = useCallback(
+    (month: string): MonthlyNotebook => {
+      return normalizeMonthlyNotebook(monthlyNotebooks[month], month);
+    },
+    [monthlyNotebooks]
+  );
+
+  const updateMonthlyNotebook = useCallback(
+    (month: string, updates: Partial<MonthlyNotebook>) => {
+      setMonthlyNotebooks((currentMonthly) => {
+        const current = normalizeMonthlyNotebook(currentMonthly[month], month);
+        const updated = { ...current, ...updates, month };
+        const next = { ...currentMonthly, [month]: updated };
+        saveMonthlyMutation.mutate(next);
+        return next;
+      });
+    },
+    [saveMonthlyMutation]
+  );
+
   const updateMood = useCallback(
     (date: string, mood: MoodEntry) => {
       updateNotebook(date, { mood });
@@ -159,18 +239,40 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
       let habits = nb.habits;
 
       if (existingHabit) {
-        habits = nb.habits.map((h) =>
-          h.id === habitId ? { ...h, completed: !h.completed } : h
-        );
+        habits = nb.habits.map((h) => {
+          if (h.id !== habitId) return h;
+          if (h.completed) {
+            return { ...h, completed: false, detailValue: undefined };
+          }
+          return { ...h, completed: true, detailValue: undefined };
+        });
       } else {
         const configuredHabit = [...DEFAULT_HABITS, ...customHabits].find((habit) => habit.id === habitId);
         if (!configuredHabit) return;
-        habits = [...nb.habits, { ...configuredHabit, completed: true }];
+        habits = [
+          ...nb.habits,
+          {
+            id: configuredHabit.id,
+            name: configuredHabit.name,
+            icon: configuredHabit.icon,
+            completed: true,
+            detailValue: undefined,
+          },
+        ];
       }
 
       updateNotebook(date, { habits });
     },
     [customHabits, getOrCreateNotebook, updateNotebook]
+  );
+
+  const setHabitDetailValue = useCallback(
+    (date: string, habitId: string, detailValue: DailyNotebook["habits"][number]["detailValue"]) => {
+      const nb = getOrCreateNotebook(date);
+      const habits = nb.habits.map((h) => (h.id === habitId ? { ...h, detailValue } : h));
+      updateNotebook(date, { habits });
+    },
+    [getOrCreateNotebook, updateNotebook]
   );
 
   const addMultimedia = useCallback(
@@ -193,6 +295,49 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     (date: string, entry: SocialEntry) => {
       const nb = getOrCreateNotebook(date);
       updateNotebook(date, { social: [...nb.social, entry] });
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const addFragment = useCallback(
+    (date: string, entry: FragmentEntry) => {
+      const nb = getOrCreateNotebook(date);
+      updateNotebook(date, { fragments: [...(nb.fragments ?? []), entry] });
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const updateFragment = useCallback(
+    (date: string, fragmentId: string, updates: Partial<FragmentEntry>) => {
+      const nb = getOrCreateNotebook(date);
+      const fragments = (nb.fragments ?? []).map((f) =>
+        f.id === fragmentId ? { ...f, ...updates } : f
+      );
+      updateNotebook(date, { fragments });
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const deleteFragment = useCallback(
+    (date: string, fragmentId: string) => {
+      const nb = getOrCreateNotebook(date);
+      const fragments = (nb.fragments ?? []).filter((f) => f.id !== fragmentId);
+      updateNotebook(date, { fragments });
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const toggleFragmentMarco = useCallback(
+    (date: string, fragmentId: string): boolean => {
+      const nb = getOrCreateNotebook(date);
+      const fragment = (nb.fragments ?? []).find((item) => item.id === fragmentId);
+      if (!fragment) return false;
+
+      const fragments = (nb.fragments ?? []).map((item) =>
+        item.id === fragmentId ? { ...item, isMarco: !item.isMarco } : item
+      );
+      updateNotebook(date, { fragments });
+      return true;
     },
     [getOrCreateNotebook, updateNotebook]
   );
@@ -251,6 +396,21 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
       );
       updateNotebook(date, { timeline: updated });
       console.log("[NotebookProvider] Toggled highlight", entryId, !entry.isHighlight);
+      return true;
+    },
+    [getOrCreateNotebook, updateNotebook]
+  );
+
+  const toggleMarco = useCallback(
+    (date: string, entryId: string): boolean => {
+      const nb = getOrCreateNotebook(date);
+      const entry = (nb.timeline || []).find((item) => item.id === entryId);
+      if (!entry) return false;
+
+      const timeline = (nb.timeline || []).map((item) =>
+        item.id === entryId ? { ...item, isMarco: !item.isMarco } : item
+      );
+      updateNotebook(date, { timeline });
       return true;
     },
     [getOrCreateNotebook, updateNotebook]
@@ -346,18 +506,37 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     [notebooks]
   );
 
+  const allMonths = useMemo(() => getAllMonths(notebooks), [notebooks]);
+  const allMarcos = useMemo(() => getAllMarcoItems(notebooks), [notebooks]);
+
+  const getMonthlyStats = useCallback(
+    (month: string) => getMonthlyNotebookStats(month, notebooks),
+    [notebooks]
+  );
+
   return useMemo(() => ({
     notebooks,
+    monthlyNotebooks,
     allDates,
+    allMonths,
+    allMarcos,
     isLoading: notebooksQuery.isLoading,
     customHabits,
     getOrCreateNotebook,
+    getOrCreateMonthlyNotebook,
+    getMonthlyStats,
     updateNotebook,
+    updateMonthlyNotebook,
     updateMood,
     toggleHabit,
+    setHabitDetailValue,
     addMultimedia,
     addNovidade,
     addSocial,
+    addFragment,
+    updateFragment,
+    deleteFragment,
+    toggleFragmentMarco,
     updateDayCover,
     addCustomHabit,
     removeCustomHabit,
@@ -367,19 +546,31 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     updateTimelineEntry,
     deleteTimelineEntry,
     toggleHighlight,
+    toggleMarco,
     closeDay,
   }), [
     notebooks,
+    monthlyNotebooks,
     allDates,
+    allMonths,
+    allMarcos,
     notebooksQuery.isLoading,
     customHabits,
     getOrCreateNotebook,
+    getOrCreateMonthlyNotebook,
+    getMonthlyStats,
     updateNotebook,
+    updateMonthlyNotebook,
     updateMood,
     toggleHabit,
+    setHabitDetailValue,
     addMultimedia,
     addNovidade,
     addSocial,
+    addFragment,
+    updateFragment,
+    deleteFragment,
+    toggleFragmentMarco,
     updateDayCover,
     addCustomHabit,
     removeCustomHabit,
@@ -389,6 +580,7 @@ export const [NotebookProvider, useNotebooks] = createContextHook(() => {
     updateTimelineEntry,
     deleteTimelineEntry,
     toggleHighlight,
+    toggleMarco,
     closeDay,
   ]);
 });

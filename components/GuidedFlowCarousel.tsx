@@ -42,6 +42,7 @@ import {
 } from "@/types/notebook";
 import RatingStars from "@/components/RatingStars";
 import EmotionPill from "@/components/EmotionPill";
+import HabitDayList from "@/components/HabitDayList";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -79,7 +80,7 @@ export default function GuidedFlowCarousel({
   onClose,
   onComplete,
 }: GuidedFlowCarouselProps) {
-  const { updateMood, toggleHabit, addMultimedia, addSocial, addTimelineEntry, getOrCreateNotebook } = useNotebooks();
+  const { updateMood, addMultimedia, addSocial, addTimelineEntry, getOrCreateNotebook } = useNotebooks();
   const scrollRef = useRef<ScrollView>(null);
   const [currentStep, setCurrentStep] = useState(0);
   const totalSteps = ALL_GUIDED_CATEGORIES.length;
@@ -273,10 +274,9 @@ export default function GuidedFlowCarousel({
       entries.push({ id: `g_media_${Date.now()}`, category: "media" as TimelineCategory, time: now, title: mediaTitle.trim(), emoji: "🎬" });
     }
 
-    const toggled = Object.entries(habitToggles).filter(([, v]) => v).map(([k]) => k);
-    if (toggled.length > 0) {
-      toggled.forEach((hId) => toggleHabit(date, hId));
-      entries.push({ id: `g_habits_${Date.now()}`, category: "habits" as TimelineCategory, time: now, title: `${toggled.length} hábito${toggled.length > 1 ? "s" : ""}`, emoji: "⚡" });
+    const completedHabits = nb.habits.filter(h => h.completed);
+    if (completedHabits.length > 0) {
+      entries.push({ id: `g_habits_${Date.now()}`, category: "habits" as TimelineCategory, time: now, title: `${completedHabits.length} hábito${completedHabits.length !== 1 ? "s" : ""}`, emoji: "⚡" });
     }
 
     if (activityTitle.trim()) {
@@ -361,7 +361,7 @@ export default function GuidedFlowCarousel({
     date, moodEmotions, moodNote, socialTitle, socialDesc, localTitle,
     mediaType, mediaTitle, mediaRating, mediaPosterUrl, habitToggles, activityTitle,
     meals, sleepBedTime, sleepWakeTime, sleepQuality, thoughtType, thoughtText,
-    updateMood, addSocial, addMultimedia, toggleHabit, addTimelineEntry,
+    updateMood, addSocial, addMultimedia, addTimelineEntry,
     onComplete, resetAll, onClose,
   ]);
 
@@ -585,24 +585,7 @@ export default function GuidedFlowCarousel({
             )}
 
             {cat.key === "habits" && (
-              <>
-                <Text style={styles.stepLabel}>O que completaste hoje?</Text>
-                <View style={styles.habitsGrid}>
-                  {nb.habits.map((h) => {
-                    const isOn = habitToggles[h.id] ?? h.completed;
-                    return (
-                      <TouchableOpacity
-                        key={h.id}
-                        style={[styles.habitChip, isOn && { backgroundColor: cat.color, borderColor: cat.color }]}
-                        onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); handleHabitToggle(h.id); }}
-                      >
-                        <Text style={styles.habitEmoji}>{h.icon}</Text>
-                        <Text style={[styles.habitLabel, isOn && styles.habitLabelActive]}>{h.name}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </>
+              <HabitDayList date={date} hideSectionHeader />
             )}
 
             {cat.key === "activities" && (
