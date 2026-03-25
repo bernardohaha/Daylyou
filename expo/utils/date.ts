@@ -15,17 +15,6 @@ export function parseDateKey(key: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function formatMonthKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
-}
-
-export function parseMonthKey(key: string): Date {
-  const [y, m] = key.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, 1);
-}
-
 export function formatDisplayDate(key: string): string {
   const date = parseDateKey(key);
   const days = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -96,11 +85,6 @@ export function getMonthName(month: number): string {
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
   ];
   return months[month];
-}
-
-export function formatMonthLabel(key: string): string {
-  const date = parseMonthKey(key);
-  return `${getMonthName(date.getMonth())} ${date.getFullYear()}`;
 }
 
 export function isFutureDate(key: string): boolean {

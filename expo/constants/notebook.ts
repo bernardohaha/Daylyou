@@ -1,4 +1,4 @@
-import type { HabitDefinition, HabitDetailType, MarcoFilter, SocialGroup, UserObjective } from "@/types/notebook";
+import type { SocialGroup, UserObjective } from "@/types/notebook";
 
 export const EMOTIONS = [
   { label: "Feliz", emoji: "😊" },
@@ -29,45 +29,9 @@ export const INTENSITY_LEVELS = [
   { key: "forte" as const, label: "Forte", color: "#8B7355" },
 ];
 
-/** Sugestão para hábitos de exercício (multi-select) */
-export const DEFAULT_MUSCLE_GROUPS_SUGGESTION = [
-  "Bicep",
-  "Peito",
-  "Tricep",
-  "Ombros",
-  "Costas",
-  "Pernas",
-  "Antebraço",
-  "Abdómen",
-  "Glúteos",
-  "Panturrilha",
-];
-
-/** Sugestão inicial para lista de leitura (active-list); o utilizador edita */
-export const DEFAULT_READING_LIST_SUGGESTION = ["Livro atual"];
-
-export const HABIT_DETAIL_TEMPLATE_OPTIONS: Array<{
-  type: Exclude<HabitDetailType, "none">;
-  label: string;
-  description: string;
-  emoji: string;
-}> = [
-  { type: "multi-select", label: "Várias escolhas", description: "Pills com várias opções (ex.: grupos musculares)", emoji: "🏷️" },
-  { type: "active-list", label: "Item ativo", description: "Um foco de uma lista (ex.: livro a ler)", emoji: "📚" },
-  { type: "duration", label: "Duração", description: "Tempo com unidade (min, h…)", emoji: "⏱️" },
-  { type: "quantity", label: "Quantidade", description: "Valor com unidade (L, km…)", emoji: "📊" },
-  { type: "rating", label: "Classificação", description: "Estrelas até um máximo", emoji: "⭐" },
-  { type: "text", label: "Texto livre", description: "Nota curta opcional", emoji: "✍️" },
-];
-
-export const DEFAULT_HABITS: HabitDefinition[] = [
+export const DEFAULT_HABITS: Array<{ id: string; name: string; icon: string }> = [
   { id: "water", name: "Beber Água", icon: "💧" },
-  {
-    id: "exercise",
-    name: "Exercício",
-    icon: "🏋️",
-    detailConfig: { type: "multi-select", options: [...DEFAULT_MUSCLE_GROUPS_SUGGESTION] },
-  },
+  { id: "exercise", name: "Exercício", icon: "🏋️" },
   { id: "read", name: "Ler", icon: "📖" },
   { id: "meditate", name: "Meditar", icon: "🧘" },
   { id: "sleep8h", name: "Dormir 8h", icon: "😴" },
@@ -345,27 +309,6 @@ export const OBJECTIVES_PREDEFINED: Array<Omit<UserObjective, "isActive" | "targ
   { id: "no_alcohol", label: "Sem álcool", emoji: "🚫🍷", cardCategory: "food" },
 ];
 
-export const FRAGMENT_SENTIMENTS = [
-  { key: 'positivo' as const, label: 'Positivo', emoji: '😊', color: '#7A9E7E', colorLight: '#E8F0E9' },
-  { key: 'nostalgico' as const, label: 'Nostalgico', emoji: '🌆', color: '#C9A96E', colorLight: '#F5EFD8' },
-  { key: 'agridoce' as const, label: 'Agridoce', emoji: '🌤️', color: '#B8926A', colorLight: '#F5EDE0' },
-  { key: 'dificil' as const, label: 'Dificil', emoji: '🌧️', color: '#C47B7B', colorLight: '#F5E0E0' },
-  { key: 'transformador' as const, label: 'Transformador', emoji: '🔮', color: '#8B6EC4', colorLight: '#EDE4F5' },
-];
-
-export const FRAGMENT_DURATIONS = [
-  { key: 'flash' as const, label: 'Flash', emoji: '⚡', description: 'Segundos a minutos' },
-  { key: 'momento' as const, label: 'Momento', emoji: '🕐', description: 'Horas' },
-  { key: 'capitulo' as const, label: 'Capitulo', emoji: '📖', description: 'Dias' },
-];
-
-export const FRAGMENT_EMOJI_OPTIONS = [
-  '😊', '😢', '🥹', '😤', '🤯', '😍', '🥺', '😌',
-  '🔥', '💔', '✨', '🌆', '🎉', '💪', '🙏', '❤️',
-  '🌧️', '☀️', '🌙', '⭐', '🎭', '🏆', '🎵', '🍃',
-  '🤝', '👨‍👩‍👧‍👦', '🏠', '✈️', '🎓', '💡', '🎯', '🌊',
-];
-
 export const THOUGHT_TYPES = [
   { key: "frase" as const, label: "Frase", emoji: "💬" },
   { key: "conversa" as const, label: "Conversa", emoji: "🗣️" },
@@ -390,23 +333,3 @@ export const BLOCK_SUGGESTIONS = {
     { emoji: "🌙", text: "Como foi o teu dia?", category: "mood" as const, matchCategory: "mood" },
   ],
 };
-
-export const MONTHLY_STAT_CARDS = [
-  { key: "habitCompletionRate", label: "Habitos", emoji: "⚡", suffix: "%" },
-  { key: "objectiveCompletionRate", label: "Objetivos", emoji: "🎯", suffix: "%" },
-  { key: "totalFragments", label: "Fragmentos", emoji: "📖" },
-  { key: "totalMarcos", label: "Marcos", emoji: "🏆" },
-  { key: "uniqueLocationsCount", label: "Locais", emoji: "📍" },
-  { key: "daysWithEntries", label: "Dias", emoji: "🗓️" },
-] as const;
-
-export const MARCO_FILTER_OPTIONS: Array<{ key: MarcoFilter; label: string; emoji: string }> = [
-  { key: "all", label: "Todos", emoji: "🏆" },
-  { key: "fragment", label: "Fragmentos", emoji: "📖" },
-  { key: "media", label: "Multimedia", emoji: "🎬" },
-  { key: "sports", label: "Desporto", emoji: "⚽" },
-  { key: "news", label: "Noticias", emoji: "📰" },
-  { key: "social", label: "Social", emoji: "👥" },
-  { key: "activities", label: "Atividades", emoji: "🎯" },
-  { key: "local", label: "Locais", emoji: "📍" },
-];

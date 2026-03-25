@@ -184,33 +184,6 @@ export default function CloseDayScreen() {
               <Text style={styles.dateText}>{formatDisplayDate(date)}</Text>
             </View>
 
-            {timeline.filter((e) => e.time || e.dayPart).length > 0 && (
-              <View style={styles.timelineCard}>
-                <View style={styles.timelineCardHeader}>
-                  <Text style={styles.timelineCardTitle}>Timeline do dia</Text>
-                  <TouchableOpacity onPress={() => router.push(`/timeline-day/${date}` as any)}>
-                    <Text style={styles.timelineCardEdit}>Reorganizar</Text>
-                  </TouchableOpacity>
-                </View>
-                {timeline
-                  .filter((e) => e.time || e.dayPart)
-                  .slice(0, 4)
-                  .map((entry) => {
-                    const color = CATEGORY_COLOR_MAP[entry.category];
-                    return (
-                      <View key={entry.id} style={styles.timelineCardEntry}>
-                        <Text style={styles.timelineCardEntryEmoji}>{entry.emoji ?? color?.emoji ?? "📌"}</Text>
-                        <Text style={styles.timelineCardEntryTitle} numberOfLines={1}>{entry.title}</Text>
-                        {entry.time ? <Text style={styles.timelineCardEntryTime}>{entry.time.slice(0, 2)}h</Text> : null}
-                      </View>
-                    );
-                  })}
-                {timeline.filter((e) => e.time || e.dayPart).length > 4 && (
-                  <Text style={styles.timelineCardMore}>+{timeline.filter((e) => e.time || e.dayPart).length - 4} mais</Text>
-                )}
-              </View>
-            )}
-
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Como foi o teu dia?</Text>
               <View style={styles.ratingCard}>
@@ -812,52 +785,5 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: "rgba(255,255,255,0.82)",
     textAlign: "center" as const,
-  },
-  timelineCard: {
-    backgroundColor: theme.white,
-    borderRadius: 18,
-    padding: 16,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: theme.sand,
-  },
-  timelineCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  timelineCardTitle: {
-    fontSize: 15,
-    fontWeight: "700" as const,
-    color: theme.deepBrown,
-  },
-  timelineCardEdit: {
-    fontSize: 13,
-    color: theme.warmBrown,
-    fontWeight: "600" as const,
-  },
-  timelineCardEntry: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  timelineCardEntryEmoji: {
-    fontSize: 16,
-  },
-  timelineCardEntryTitle: {
-    flex: 1,
-    fontSize: 14,
-    color: theme.deepBrown,
-  },
-  timelineCardEntryTime: {
-    fontSize: 12,
-    color: theme.taupe,
-    fontWeight: "600" as const,
-  },
-  timelineCardMore: {
-    fontSize: 13,
-    color: theme.taupe,
-    textAlign: "center" as const,
-    paddingTop: 4,
   },
 });

@@ -13,12 +13,11 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { BookOpen, LayoutGrid, ListChecks, Star, Trash2, Trophy } from "lucide-react-native";
+import { BookOpen, ListChecks, Star, Trash2 } from "lucide-react-native";
 import Swipeable from "react-native-gesture-handler/Swipeable";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
 import { getTodayKey, isToday } from "@/utils/date";
-import FragmentCard from "@/components/FragmentCard";
 import {
   BLOCK_SUGGESTIONS,
   CATEGORY_COLOR_MAP,
@@ -133,6 +132,27 @@ function buildTimelineRows(
   return rows;
 }
 
+function deriveTimelineFromRows(rows: TimelineRow[]): TimelineEntry[] {
+  let currentBlock: BlockKey = "morning";
+  const timeline: TimelineEntry[] = [];
+
+  rows.forEach((row) => {
+    if (row.type === "header") {
+      currentBlock = row.blockKey;
+      return;
+    }
+
+    if (row.type === "entry") {
+      timeline.push({
+        ...row.entry,
+        dayPart: currentBlock,
+      });
+    }
+  });
+
+  return timeline;
+}
+
 export default function RegistoTabScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -140,7 +160,6 @@ export default function RegistoTabScreen() {
     deleteTimelineEntry,
     getOrCreateNotebook,
     toggleHighlight,
-    toggleMarco,
   } = useNotebooks();
 
   const todayKey = getTodayKey();
@@ -165,13 +184,11 @@ export default function RegistoTabScreen() {
   const timelineAnimations = useRef<Record<string, Animated.Value>>({});
 
   const timeline = useMemo(() => notebook.timeline ?? [], [notebook.timeline]);
-  const fragments = useMemo(() => notebook.fragments ?? [], [notebook.fragments]);
   const blockEntries = useMemo(() => buildBlockEntries(timeline), [timeline]);
   const baseTimelineRows = useMemo(
     () => buildTimelineRows(blockEntries, notebook.isClosed),
     [blockEntries, notebook.isClosed]
   );
-  const fragmentCount = fragments.length;
 
   useEffect(() => {
     fadeAnim.setValue(0);
@@ -255,11 +272,6 @@ export default function RegistoTabScreen() {
     router.push({ pathname: "/close-day/[date]" as any, params: { date: selectedDate } });
   }, [router, selectedDate]);
 
-  const handleCreateFragment = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push({ pathname: "/notebook/fragment/create" as any, params: { date: selectedDate } });
-  }, [router, selectedDate]);
-
   const handleEntryPress = useCallback((entry: TimelineEntry) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setActiveCategory(entry.category);
@@ -306,12 +318,6 @@ export default function RegistoTabScreen() {
     }
   }, [closeSwipeable, selectedDate, toggleHighlight]);
 
-  const handleToggleMarco = useCallback((entryId: string) => {
-    closeSwipeable(entryId);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    toggleMarco(selectedDate, entryId);
-  }, [closeSwipeable, selectedDate, toggleMarco]);
-
   const getTimelineAnim = useCallback((id: string): Animated.Value => {
     if (!timelineAnimations.current[id]) {
       timelineAnimations.current[id] = new Animated.Value(1);
@@ -335,47 +341,26 @@ export default function RegistoTabScreen() {
 
   const renderLeftSwipeAction = useCallback((entry: TimelineEntry) => {
     const isHighlighted = entry.isHighlight || false;
-    const isMarco = entry.isMarco || false;
     return (
-      <View style={styles.swipeActionsRow}>
-        <TouchableOpacity
-          style={[styles.swipeAction, styles.highlightAction, isHighlighted && styles.highlightActionActive]}
-          onPress={() => handleToggleHighlight(entry.id)}
-          activeOpacity={0.85}
-        >
-          <Star
-            size={18}
-            color={isHighlighted ? theme.deepBrown : theme.white}
-            fill={isHighlighted ? theme.deepBrown : "transparent"}
-          />
-          <Text style={[styles.swipeActionText, isHighlighted && styles.highlightActionTextActive]}>
-            {isHighlighted ? "Retirar" : "Destaque"}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.swipeAction, styles.marcoAction, isMarco && styles.marcoActionActive]}
-          onPress={() => handleToggleMarco(entry.id)}
-          activeOpacity={0.85}
-        >
-          <Trophy size={18} color={isMarco ? theme.deepBrown : theme.white} />
-          <Text style={[styles.swipeActionText, isMarco && styles.highlightActionTextActive]}>
-            {isMarco ? "Remover" : "Marco"}
-          </Text>
-        </TouchableOpacity>
+      <View style={[styles.swipeAction, styles.highlightAction, isHighlighted && styles.highlightActionActive]}>
+        <Star
+          size={18}
+          color={isHighlighted ? theme.deepBrown : theme.white}
+          fill={isHighlighted ? theme.deepBrown : "transparent"}
+        />
+        <Text style={[styles.swipeActionText, isHighlighted && styles.highlightActionTextActive]}>
+          {isHighlighted ? "Retirar" : "Destacar"}
+        </Text>
       </View>
     );
-  }, [handleToggleHighlight, handleToggleMarco]);
+  }, []);
 
-  const renderRightSwipeAction = useCallback((entry: TimelineEntry) => (
-    <TouchableOpacity
-      style={[styles.swipeAction, styles.deleteAction]}
-      onPress={() => handleDeleteEntry(entry.id)}
-      activeOpacity={0.85}
-    >
+  const renderRightSwipeAction = useCallback(() => (
+    <View style={[styles.swipeAction, styles.deleteAction]}>
       <Trash2 size={18} color={theme.white} />
       <Text style={styles.swipeActionText}>Apagar</Text>
-    </TouchableOpacity>
-  ), [handleDeleteEntry]);
+    </View>
+  ), []);
 
   const renderTimelineEntry = useCallback(
     (entry: TimelineEntry, blockKey: BlockKey) => {
@@ -385,7 +370,6 @@ export default function RegistoTabScreen() {
       const timeStr = formatTimeDisplay(entry);
       const convTitle = getConversationalTitle(entry);
       const isHighlighted = entry.isHighlight || false;
-      const isMarco = entry.isMarco || false;
 
       return (
         <Swipeable
@@ -398,7 +382,14 @@ export default function RegistoTabScreen() {
           overshootLeft={false}
           overshootRight={false}
           renderLeftActions={() => renderLeftSwipeAction(entry)}
-          renderRightActions={() => renderRightSwipeAction(entry)}
+          renderRightActions={renderRightSwipeAction}
+          onSwipeableOpen={(direction) => {
+            if (direction === "left") {
+              handleToggleHighlight(entry.id);
+              return;
+            }
+            handleDeleteEntry(entry.id);
+          }}
         >
           <Animated.View
             style={[
@@ -437,7 +428,6 @@ export default function RegistoTabScreen() {
                   borderColor: catColors?.color ?? theme.warmBrown,
                   borderWidth: 1.5,
                 },
-                isMarco && styles.timelineCardMarco,
               ]}
               onPress={() => handleEntryPress(entry)}
               activeOpacity={0.82}
@@ -446,11 +436,6 @@ export default function RegistoTabScreen() {
               <View style={styles.timelineCardHeader}>
                 <View style={styles.timelineTitleRow}>
                   <Text style={styles.timelineTitle} numberOfLines={2}>{convTitle}</Text>
-                  {isMarco && (
-                    <View style={styles.marcoBadge}>
-                      <Text style={styles.marcoBadgeText}>🏆 Marco</Text>
-                    </View>
-                  )}
                   {entry.isFirstTime && (
                     <View style={styles.firstTimeBadge}>
                       <Text style={styles.firstTimeBadgeText}>✨ Novo</Text>
@@ -476,7 +461,9 @@ export default function RegistoTabScreen() {
     [
       allCategories,
       getTimelineAnim,
+      handleDeleteEntry,
       handleEntryPress,
+      handleToggleHighlight,
       renderLeftSwipeAction,
       renderRightSwipeAction,
     ]
@@ -629,45 +616,6 @@ export default function RegistoTabScreen() {
             </View>
           </View>
 
-          <View style={styles.fragmentsSection}>
-            <View style={styles.timelineHeader}>
-              <Text style={styles.sectionTitle}>Fragmentos</Text>
-              <View style={styles.timelineBadge}>
-                <Text style={styles.timelineBadgeText}>{fragmentCount}</Text>
-              </View>
-            </View>
-
-            {fragments.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fragmentsRow}>
-                {fragments
-                  .slice()
-                  .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-                  .map((fragment) => (
-                    <View key={fragment.id} style={styles.fragmentCardWrap}>
-                      <FragmentCard
-                        fragment={fragment}
-                        compact
-                        onPress={() => router.push({ pathname: "/notebook/fragment/[id]" as any, params: { id: fragment.id, date: selectedDate } })}
-                      />
-                    </View>
-                  ))}
-                <TouchableOpacity style={styles.newFragmentBtn} onPress={handleCreateFragment} activeOpacity={0.85}>
-                  <Text style={styles.newFragmentPlus}>+</Text>
-                  <Text style={styles.newFragmentText}>Novo Fragmento</Text>
-                </TouchableOpacity>
-              </ScrollView>
-            ) : (
-              <View style={styles.fragmentEmptyCard}>
-                <Text style={styles.fragmentEmptyEmoji}>✨</Text>
-                <Text style={styles.fragmentEmptyTitle}>Algum momento te marcou hoje?</Text>
-                <Text style={styles.fragmentEmptyText}>Cria um fragmento para guardar esse instante.</Text>
-                <TouchableOpacity style={styles.fragmentGoldBtn} onPress={handleCreateFragment} activeOpacity={0.85}>
-                  <Text style={styles.fragmentGoldBtnText}>+ Criar Fragmento</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-
           <View style={styles.timelineSection}>
             <View style={styles.timelineHeader}>
               <Text style={styles.sectionTitle}>Timeline</Text>
@@ -676,12 +624,6 @@ export default function RegistoTabScreen() {
                   <Text style={styles.timelineBadgeText}>{timeline.length}</Text>
                 </View>
               )}
-              <TouchableOpacity
-                onPress={() => router.push(`/timeline-day/${selectedDate}` as any)}
-                style={styles.organizerButton}
-              >
-                <LayoutGrid size={20} color={theme.textSecondary} />
-              </TouchableOpacity>
             </View>
 
             <View style={styles.timelineList}>
@@ -843,19 +785,10 @@ const styles = StyleSheet.create({
   timelineSection: {
     gap: 12,
   },
-  fragmentsSection: {
-    gap: 12,
-  },
   timelineHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-  },
-  organizerButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: theme.surface,
-    marginLeft: "auto" as any,
   },
   timelineBadge: {
     backgroundColor: theme.warmBrown,
@@ -865,72 +798,6 @@ const styles = StyleSheet.create({
   },
   timelineBadgeText: {
     fontSize: 11,
-    fontWeight: "700" as const,
-    color: theme.white,
-  },
-  fragmentsRow: {
-    gap: 12,
-    paddingRight: 4,
-  },
-  fragmentCardWrap: {
-    width: 236,
-  },
-  newFragmentBtn: {
-    width: 150,
-    borderRadius: 20,
-    backgroundColor: theme.cream,
-    borderWidth: 1,
-    borderColor: theme.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 18,
-    gap: 6,
-  },
-  newFragmentPlus: {
-    fontSize: 26,
-    fontWeight: "700" as const,
-    color: theme.gold,
-    lineHeight: 28,
-  },
-  newFragmentText: {
-    fontSize: 13,
-    fontWeight: "700" as const,
-    color: theme.deepBrown,
-    textAlign: "center" as const,
-  },
-  fragmentEmptyCard: {
-    backgroundColor: theme.white,
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: theme.goldLight,
-    alignItems: "center",
-    gap: 8,
-  },
-  fragmentEmptyEmoji: {
-    fontSize: 36,
-  },
-  fragmentEmptyTitle: {
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: theme.deepBrown,
-    textAlign: "center" as const,
-  },
-  fragmentEmptyText: {
-    fontSize: 13,
-    color: theme.taupe,
-    textAlign: "center" as const,
-    lineHeight: 19,
-  },
-  fragmentGoldBtn: {
-    marginTop: 4,
-    backgroundColor: theme.gold,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  fragmentGoldBtnText: {
-    fontSize: 13,
     fontWeight: "700" as const,
     color: theme.white,
   },
@@ -1015,13 +882,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600" as const,
   },
-  swipeActionsRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginRight: 10,
-  },
   swipeAction: {
-    minWidth: 104,
+    minWidth: 112,
     borderRadius: 16,
     marginVertical: 4,
     alignItems: "center",
@@ -1031,17 +893,10 @@ const styles = StyleSheet.create({
   },
   highlightAction: {
     backgroundColor: theme.gold,
+    marginRight: 10,
   },
   highlightActionActive: {
     backgroundColor: theme.goldLight,
-  },
-  marcoAction: {
-    backgroundColor: theme.deepBrown,
-  },
-  marcoActionActive: {
-    backgroundColor: theme.goldLight,
-    borderWidth: 1,
-    borderColor: theme.gold,
   },
   highlightActionTextActive: {
     color: theme.deepBrown,
@@ -1102,10 +957,6 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.56)",
     gap: 4,
   },
-  timelineCardMarco: {
-    borderColor: theme.gold,
-    backgroundColor: "#FFF9ED",
-  },
   timelineCardActive: {
     shadowColor: theme.deepBrown,
     shadowOffset: { width: 0, height: 10 },
@@ -1158,20 +1009,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700" as const,
     letterSpacing: 0.3,
-  },
-  marcoBadge: {
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: theme.goldLight,
-    borderWidth: 1,
-    borderColor: theme.gold,
-  },
-  marcoBadgeText: {
-    fontSize: 9,
-    fontWeight: "800" as const,
-    color: theme.deepBrown,
-    letterSpacing: 0.2,
   },
   closeDayBtn: {
     flexDirection: "row",

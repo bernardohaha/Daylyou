@@ -16,18 +16,13 @@ function RootLayoutNav() {
       <Stack.Screen name="index" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="entries" />
-      <Stack.Screen name="marcos" />
-      <Stack.Screen name="caderno-mensal/[month]" />
       <Stack.Screen name="notebook/[date]" />
       <Stack.Screen name="notebook/mood/[date]" />
       <Stack.Screen name="notebook/habits/[date]" />
       <Stack.Screen name="notebook/multimedia/[date]" />
       <Stack.Screen name="notebook/novidades/[date]" />
       <Stack.Screen name="notebook/social/[date]" />
-      <Stack.Screen name="notebook/fragment/[id]" />
-      <Stack.Screen name="notebook/fragment/create" options={{ presentation: "modal" }} />
       <Stack.Screen name="close-day/[date]" options={{ presentation: "modal" }} />
-      <Stack.Screen name="timeline-day/[date]" options={{ headerShown: true }} />
     </Stack>
   );
 }

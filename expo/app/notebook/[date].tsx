@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -16,15 +16,13 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
-import { formatCompactTime } from "@/utils/entries";
 import { parseDateKey, isToday } from "@/utils/date";
 import { CATEGORY_COLOR_MAP, DAY_TAGS_PREDEFINED, NOTEBOOK_PAGES } from "@/constants/notebook";
 import RatingStars from "@/components/RatingStars";
 import PageCard from "@/components/PageCard";
-import FragmentCard from "@/components/FragmentCard";
 
 export default function NotebookCoverScreen() {
-  const { date, entryId } = useLocalSearchParams<{ date: string; entryId?: string }>();
+  const { date } = useLocalSearchParams<{ date: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { getOrCreateNotebook, updateDayCover } = useNotebooks();
@@ -38,10 +36,6 @@ export default function NotebookCoverScreen() {
     ?? nb.timeline.find((entry) => entry.isHighlight)?.emoji
     ?? "📖";
   const highlightEntries = nb.timeline.filter((entry) => entry.isHighlight).slice(0, 3);
-  const selectedMarcoEntry = useMemo(
-    () => nb.timeline.find((entry) => entry.id === entryId),
-    [entryId, nb.timeline]
-  );
 
   useEffect(() => {
     Animated.parallel([
@@ -134,33 +128,12 @@ export default function NotebookCoverScreen() {
   );
 
   const completedHabits = nb.habits.filter((h) => h.completed).length;
-  const fragments = nb.fragments ?? [];
   const totalEntries =
     nb.mood.emotions.length +
     completedHabits +
     nb.multimedia.length +
     nb.novidades.length +
     nb.social.length;
-
-  const handleOpenFragment = useCallback(
-    (fragmentId: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push({ pathname: "/notebook/fragment/[id]" as any, params: { id: fragmentId, date } });
-    },
-    [date, router]
-  );
-
-  const miniTimelineEntries = useMemo(() => {
-    return nb.timeline
-      .slice()
-      .sort((a, b) => {
-        const aPriority = a.isHighlight ? 0 : 1;
-        const bPriority = b.isHighlight ? 0 : 1;
-        if (aPriority !== bPriority) return aPriority - bPriority;
-        return (a.time ?? "").localeCompare(b.time ?? "");
-      })
-      .slice(0, 6);
-  }, [nb.timeline]);
 
   const ratingColors = ["", theme.rating1, theme.rating2, theme.rating3, theme.rating4, theme.rating5];
 
@@ -282,25 +255,6 @@ export default function NotebookCoverScreen() {
               </View>
             </View>
 
-            {selectedMarcoEntry ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Marco selecionado</Text>
-                <View style={styles.selectedMarcoCard}>
-                  <View style={styles.selectedMarcoHeader}>
-                    <Text style={styles.selectedMarcoEmoji}>
-                      {selectedMarcoEntry.emoji ?? CATEGORY_COLOR_MAP[selectedMarcoEntry.category]?.emoji ?? "🏆"}
-                    </Text>
-                    <View style={styles.selectedMarcoCopy}>
-                      <Text style={styles.selectedMarcoTitle}>{selectedMarcoEntry.title}</Text>
-                      <Text style={styles.selectedMarcoMeta}>
-                        {[formatCompactTime(selectedMarcoEntry.time), selectedMarcoEntry.subtitle || "Marco deste dia"].filter(Boolean).join(" · ")}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              </View>
-            ) : null}
-
             <View style={styles.section}>
               <View style={styles.sectionTitleRow}>
                 <Feather size={14} color={theme.warmBrown} />
@@ -361,47 +315,6 @@ export default function NotebookCoverScreen() {
                 ))}
               </View>
             </View>
-
-            {miniTimelineEntries.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Checkpoints do dia</Text>
-                <View style={styles.miniTimeline}>
-                  {miniTimelineEntries.map((entry: (typeof miniTimelineEntries)[number]) => {
-                    const color = CATEGORY_COLOR_MAP[entry.category]?.color ?? theme.warmBrown;
-                    const emoji = entry.emoji ?? CATEGORY_COLOR_MAP[entry.category]?.emoji ?? "•";
-                    return (
-                      <View key={entry.id} style={styles.miniTimelineItem}>
-                        <Text style={styles.miniTimelineTime}>{formatCompactTime(entry.time)}</Text>
-                        <View style={[styles.miniTimelineDot, { backgroundColor: color }]} />
-                        <View style={styles.miniTimelineCopy}>
-                          <Text style={styles.miniTimelineTitle} numberOfLines={1}>{entry.title}</Text>
-                          <Text style={styles.miniTimelineMeta} numberOfLines={1}>
-                            {emoji} {entry.isHighlight ? "Destaque" : "Registo"}
-                          </Text>
-                        </View>
-                        {entry.isHighlight ? <Text style={styles.miniTimelineStar}>★</Text> : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
-
-            {fragments.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Fragmentos deste dia</Text>
-                <View style={styles.fragmentsList}>
-                  {fragments.map((fragment) => (
-                    <FragmentCard
-                      key={fragment.id}
-                      fragment={fragment}
-                      compact
-                      onPress={() => handleOpenFragment(fragment.id)}
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
           </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -675,35 +588,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: theme.taupe,
   },
-  selectedMarcoCard: {
-    borderRadius: 18,
-    padding: 16,
-    backgroundColor: "#FFF8E7",
-    borderWidth: 1,
-    borderColor: theme.gold,
-  },
-  selectedMarcoHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  selectedMarcoEmoji: {
-    fontSize: 28,
-  },
-  selectedMarcoCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  selectedMarcoTitle: {
-    fontSize: 15,
-    fontWeight: "800" as const,
-    color: theme.deepBrown,
-  },
-  selectedMarcoMeta: {
-    fontSize: 12,
-    color: theme.darkBrown,
-    lineHeight: 18,
-  },
   emptyInlineText: {
     fontSize: 13,
     color: theme.taupe,
@@ -743,51 +627,5 @@ const styles = StyleSheet.create({
   },
   pagesContainer: {
     gap: 10,
-  },
-  miniTimeline: {
-    gap: 8,
-    backgroundColor: theme.white,
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: theme.sand,
-  },
-  miniTimelineItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  miniTimelineTime: {
-    width: 42,
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: theme.taupe,
-    fontVariant: ["tabular-nums"],
-  },
-  miniTimelineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  miniTimelineCopy: {
-    flex: 1,
-    gap: 1,
-  },
-  miniTimelineTitle: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: theme.deepBrown,
-  },
-  miniTimelineMeta: {
-    fontSize: 11,
-    color: theme.taupe,
-  },
-  miniTimelineStar: {
-    fontSize: 12,
-    color: theme.gold,
-    fontWeight: "800" as const,
-  },
-  fragmentsList: {
-    gap: 12,
   },
 });
