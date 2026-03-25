@@ -12,12 +12,14 @@ export interface HabitEntry {
   name: string;
   icon: string;
   completed: boolean;
+  detailValue?: string | string[] | number | null;
 }
 
 export interface CustomHabit {
   id: string;
   name: string;
   icon: string;
+  detailConfig?: HabitDetailConfig;
 }
 
 export type ObjectiveCardCategory = 'sleep' | 'food' | 'custom';
@@ -156,6 +158,7 @@ export interface TimelineEntry {
   emoji?: string;
   isKeyMoment?: boolean;
   isHighlight?: boolean;
+  isMarco?: boolean;
   isFirstTime?: boolean;
   mealData?: MealEntry;
   sleepData?: SleepData;
@@ -177,9 +180,117 @@ export interface DailyNotebook {
   novidades: NovidadeEntry[];
   social: SocialEntry[];
   timeline: TimelineEntry[];
+  fragments?: FragmentEntry[];
   isClosed?: boolean;
   closedComment?: string;
   keyMoments?: string[];
   dayTags?: string[];
   objectives?: DailyObjectiveStatus[];
+}
+
+export type HabitDetailType =
+  | "multi-select"
+  | "active-list"
+  | "duration"
+  | "quantity"
+  | "rating"
+  | "text"
+  | "none";
+
+export interface HabitDetailConfig {
+  type: HabitDetailType;
+  /** multi-select, active-list */
+  options?: string[];
+  /** active-list: itens concluídos / arquivo */
+  archived?: string[];
+  /** duration, quantity */
+  unit?: string;
+  /** rating (default 5) */
+  max?: number;
+}
+
+/** Definição de hábito padrão (app) com template opcional */
+export interface HabitDefinition {
+  id: string;
+  name: string;
+  icon: string;
+  detailConfig?: HabitDetailConfig;
+}
+
+export type FragmentSentiment = "positivo" | "nostalgico" | "agridoce" | "dificil" | "transformador";
+export type FragmentDuration = "flash" | "momento" | "capitulo";
+
+export interface LinkedRegisto {
+  type: string;
+  label: string;
+  emoji?: string;
+  entryId?: string;
+  /** Contexto extra (ex.: detalhe do hábito) */
+  detailNote?: string;
+}
+
+export interface FragmentEntry {
+  id: string;
+  date: string;
+  dateEnd?: string;
+  createdAt: string;
+  coverPhoto?: string;
+  title: string;
+  emoji: string;
+  sentiment: FragmentSentiment;
+  duration: FragmentDuration;
+  story: string;
+  photos: string[];
+  people: string[];
+  location?: string;
+  locationName?: string;
+  timeContext?: string;
+  tags: string[];
+  linkedRegistos: LinkedRegisto[];
+  isFirstTime?: boolean;
+  isMarco?: boolean;
+}
+
+export type MarcoFilter = "all" | "fragment" | TimelineCategory;
+
+export interface MarcoItem {
+  id: string;
+  source: "timeline" | "fragment";
+  date: string;
+  month: string;
+  title: string;
+  subtitle?: string;
+  emoji: string;
+  category: MarcoFilter;
+  categoryLabel: string;
+  coverPhoto?: string;
+  time?: string;
+}
+
+export interface MonthlyNotebook {
+  month: string;
+  coverPhotos: string[];
+  coverPhrase?: string;
+  closingNote?: string;
+  isClosed: boolean;
+  closedAt?: string;
+}
+
+export interface MonthlyNotebookStats {
+  month: string;
+  daysWithEntries: number;
+  totalEntries: number;
+  totalFragments: number;
+  totalMarcos: number;
+  habitCompletionRate: number;
+  objectiveCompletionRate: number | null;
+  mediaCounts: Record<MultimediaEntry["type"], number>;
+  sportsCount: number;
+  newsCount: number;
+  topPeople: Array<{ name: string; count: number }>;
+  uniqueLocationsCount: number;
+  dominantEmoji: string;
+  generatedPhrase: string;
+  generatedCoverPhotos: string[];
+  marcos: MarcoItem[];
 }
