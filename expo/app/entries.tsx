@@ -67,14 +67,6 @@ export default function EntriesScreen() {
     router.back();
   }, [router]);
 
-  const handleOpenNotebook = useCallback(
-    (date: string) => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push({ pathname: "/notebook/[date]" as any, params: { date } });
-    },
-    [router]
-  );
-
   const handleSelectAll = useCallback(() => {
     void Haptics.selectionAsync();
     setSelectedCategories([]);
@@ -161,7 +153,6 @@ export default function EntriesScreen() {
     return (
       <TouchableOpacity
         style={styles.entryRow}
-        onPress={() => handleOpenNotebook(entry.date)}
         activeOpacity={0.78}
         testID={`entries-item-${entry.id}`}
       >
@@ -199,7 +190,7 @@ export default function EntriesScreen() {
         </View>
       </TouchableOpacity>
     );
-  }, [handleOpenNotebook]);
+  }, []);
 
   return (
     <>

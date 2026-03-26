@@ -13,7 +13,7 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { BookOpen, ListChecks, Star, Trash2 } from "lucide-react-native";
+import { BookOpen, ListChecks, Sparkles, Star, Trash2 } from "lucide-react-native";
 import Swipeable from "react-native-gesture-handler/Swipeable";
 import { theme } from "@/constants/colors";
 import { useNotebooks } from "@/providers/NotebookProvider";
@@ -233,6 +233,11 @@ export default function RegistoTabScreen() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowGuidedFlow(true);
   }, []);
+
+  const handleCreateFragment = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({ pathname: "/notebook/fragment/create", params: { date: selectedDate } });
+  }, [router, selectedDate]);
 
   const handleQuickModalClose = useCallback(() => {
     setShowQuickModal(false);
@@ -606,6 +611,14 @@ export default function RegistoTabScreen() {
 
             <View style={styles.actionRow}>
               <TouchableOpacity
+                style={styles.fragmentBtn}
+                onPress={handleCreateFragment}
+                testID="open-fragment-create"
+              >
+                <Sparkles size={18} color={theme.deepBrown} />
+                <Text style={styles.fragmentBtnText}>Novo Fragmento</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={styles.guidedBtn}
                 onPress={handleOpenGuided}
                 testID="open-guided"
@@ -776,6 +789,23 @@ const styles = StyleSheet.create({
     backgroundColor: theme.deepBrown,
     borderRadius: 16,
     paddingVertical: 16,
+  },
+  fragmentBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: theme.cream,
+    borderRadius: 16,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: theme.sand,
+  },
+  fragmentBtnText: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+    color: theme.deepBrown,
   },
   guidedBtnText: {
     fontSize: 15,
