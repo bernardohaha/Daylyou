@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowLeft, ImagePlus, Plus, Sparkles, UserRound, X } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, ImagePlus, Plus, Sparkles, UserRound, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "@/constants/colors";
 import { FRAGMENT_DURATIONS, FRAGMENT_EMOJI_OPTIONS, FRAGMENT_SENTIMENTS } from "@/constants/notebook";
@@ -13,6 +13,9 @@ import { useNotebooks } from "@/providers/NotebookProvider";
 import { useProfile } from "@/providers/ProfileProvider";
 import { extractDayRegistos } from "@/utils/fragments";
 import type { FragmentDuration, FragmentEntry, FragmentSentiment, LinkedRegisto } from "@/types/notebook";
+
+const TOTAL_STEPS = 4;
+const STEP_LABELS = ["Essencial", "Narrativa", "Contexto", "Revisão"];
 
 function makeId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substr(2);
@@ -48,9 +51,12 @@ export default function FragmentCreateScreen() {
   const { getOrCreateNotebook, addFragment, updateFragment, customHabits } = useNotebooks();
   const { settings } = useProfile();
   const nb = getOrCreateNotebook(date);
+  const scrollRef = useRef<ScrollView>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(18)).current;
+  const stepFade = useRef(new Animated.Value(1)).current;
 
+  const [currentStep, setCurrentStep] = useState(0);
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState<FragmentDuration>("momento");
   const [sentiment, setSentiment] = useState<FragmentSentiment>("positivo");
@@ -67,30 +73,33 @@ export default function FragmentCreateScreen() {
   const [tags, setTags] = useState<string[]>([]);
   const [isFirstTime, setIsFirstTime] = useState(false);
   const [selectedRegistos, setSelectedRegistos] = useState<LinkedRegisto[]>([]);
+
   const existingFragment = useMemo(
     () => (fragmentId ? nb.fragments?.find((item) => item.id === fragmentId) : undefined),
     [fragmentId, nb.fragments]
   );
 
   const registoGroups = useMemo(() => extractDayRegistos(nb, customHabits), [nb, customHabits]);
+
   const fragmentPreview = useMemo(
-    () => makeFragment(date, {
-      title: title.trim() || "Da um nome a este momento...",
-      emoji,
-      sentiment,
-      duration,
-      story: story.trim() || "Conta o que aconteceu...",
-      coverPhoto,
-      photos,
-      people,
-      location: location.trim() || undefined,
-      locationName: locationName.trim() || undefined,
-      timeContext: timeContext.trim() || undefined,
-      dateEnd: duration === "capitulo" ? dateEnd.trim() || undefined : undefined,
-      tags,
-      linkedRegistos: selectedRegistos,
-      isFirstTime,
-    }),
+    () =>
+      makeFragment(date, {
+        title: title.trim() || "Da um nome a este momento...",
+        emoji,
+        sentiment,
+        duration,
+        story: story.trim() || "Conta o que aconteceu...",
+        coverPhoto,
+        photos,
+        people,
+        location: location.trim() || undefined,
+        locationName: locationName.trim() || undefined,
+        timeContext: timeContext.trim() || undefined,
+        dateEnd: duration === "capitulo" ? dateEnd.trim() || undefined : undefined,
+        tags,
+        linkedRegistos: selectedRegistos,
+        isFirstTime,
+      }),
     [coverPhoto, date, dateEnd, duration, emoji, isFirstTime, location, locationName, people, photos, sentiment, selectedRegistos, story, tags, timeContext, title]
   );
 
@@ -122,6 +131,35 @@ export default function FragmentCreateScreen() {
     setIsFirstTime(Boolean(existingFragment.isFirstTime));
     setSelectedRegistos(existingFragment.linkedRegistos);
   }, [existingFragment]);
+
+  const goToStep = useCallback(
+    (next: number) => {
+      Animated.timing(stepFade, { toValue: 0, duration: 140, useNativeDriver: true }).start(() => {
+        setCurrentStep(next);
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+        Animated.timing(stepFade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      });
+    },
+    [stepFade]
+  );
+
+  const canAdvance = currentStep === 0 ? title.trim().length > 0 : true;
+
+  const handleNext = useCallback(() => {
+    if (currentStep < TOTAL_STEPS - 1) {
+      void Haptics.selectionAsync();
+      goToStep(currentStep + 1);
+    }
+  }, [currentStep, goToStep]);
+
+  const handleBack = useCallback(() => {
+    if (currentStep > 0) {
+      void Haptics.selectionAsync();
+      goToStep(currentStep - 1);
+    } else {
+      router.back();
+    }
+  }, [currentStep, goToStep, router]);
 
   const togglePerson = useCallback((name: string) => {
     void Haptics.selectionAsync();
@@ -203,122 +241,305 @@ export default function FragmentCreateScreen() {
     router.back();
   }, [addFragment, coverPhoto, date, dateEnd, duration, emoji, existingFragment, fragmentId, isFirstTime, location, locationName, people, photos, router, sentiment, selectedRegistos, story, tags, timeContext, title, updateFragment]);
 
+  const isLastStep = currentStep === TOTAL_STEPS - 1;
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Animated.View style={[styles.inner, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+
+          {/* Header */}
           <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.85} testID="fragment-back">
+            <TouchableOpacity style={styles.backBtn} onPress={handleBack} activeOpacity={0.85} testID="fragment-back">
               <ArrowLeft size={20} color={theme.deepBrown} />
             </TouchableOpacity>
             <View style={styles.headerTitleWrap}>
-              <Sparkles size={18} color={selectedSentiment.color} />
-              <Text style={styles.headerTitle}>Novo Fragmento</Text>
+              <Sparkles size={16} color={selectedSentiment.color} />
+              <Text style={styles.headerTitle}>{STEP_LABELS[currentStep]}</Text>
             </View>
             <View style={styles.headerSpacer} />
           </View>
 
-          <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 28 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Titulo</Text>
-              <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder="Da um nome a este momento..." placeholderTextColor={theme.taupeLight} />
-            </View>
+          {/* Barra de progresso */}
+          <View style={styles.progressBar}>
+            {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+              <View
+                key={i}
+                style={[styles.progressSegment, i <= currentStep && { backgroundColor: selectedSentiment.color }]}
+              />
+            ))}
+          </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Tipo de Duracao</Text>
-              <View style={styles.pillRow}>
-                {FRAGMENT_DURATIONS.map((item) => (
-                  <TouchableOpacity key={item.key} style={[styles.pill, duration === item.key && styles.pillSelected]} onPress={() => setDuration(item.key)} activeOpacity={0.8}>
-                    <Text style={[styles.pillText, duration === item.key && styles.pillTextSelected]}>{item.emoji} {item.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={styles.sectionHint}>{selectedDuration.description}</Text>
-              {duration === "capitulo" ? <TextInput style={styles.input} value={dateEnd} onChangeText={setDateEnd} placeholder="Data de fim YYYY-MM-DD" placeholderTextColor={theme.taupeLight} /> : null}
-            </View>
+          {/* Conteudo do passo */}
+          <Animated.View style={[{ flex: 1 }, { opacity: stepFade }]}>
+            <ScrollView
+              ref={scrollRef}
+              contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Sentimento</Text>
-              <View style={styles.pillRow}>
-                {FRAGMENT_SENTIMENTS.map((item) => (
-                  <TouchableOpacity key={item.key} style={[styles.pill, { backgroundColor: sentiment === item.key ? item.colorLight : theme.white, borderColor: item.color }, sentiment === item.key && styles.pillSelectedStrong]} onPress={() => setSentiment(item.key)} activeOpacity={0.8}>
-                    <Text style={[styles.pillText, { color: item.color }]}>{item.emoji} {item.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
+              {/* PASSO 0 — Essencial */}
+              {currentStep === 0 && (
+                <>
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Titulo</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={title}
+                      onChangeText={setTitle}
+                      placeholder="Da um nome a este momento..."
+                      placeholderTextColor={theme.taupeLight}
+                      autoFocus
+                    />
+                  </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Foto de Capa</Text>
-              {coverPhoto ? <Image source={{ uri: coverPhoto }} style={styles.coverPreview} contentFit="cover" /> : null}
-              <TouchableOpacity style={styles.actionBtn} onPress={() => void pickImage("cover")} activeOpacity={0.85}><ImagePlus size={18} color={theme.white} /><Text style={styles.actionBtnText}>{coverPhoto ? "Trocar foto" : "Escolher foto"}</Text></TouchableOpacity>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Emoji</Text>
-              <View style={styles.emojiGrid}>{FRAGMENT_EMOJI_OPTIONS.map((item) => <TouchableOpacity key={item} style={[styles.emojiChip, emoji === item && styles.emojiChipSelected]} onPress={() => setEmoji(item)} activeOpacity={0.8}><Text style={styles.emojiText}>{item}</Text></TouchableOpacity>)}</View>
-            </View>
-
-            <View style={styles.section}><Text style={styles.sectionTitle}>A Historia</Text><TextInput style={styles.storyInput} value={story} onChangeText={setStory} placeholder="Conta o que aconteceu..." placeholderTextColor={theme.taupeLight} multiline textAlignVertical="top" /></View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Detalhes</Text>
-              <View style={styles.subSection}><Text style={styles.subLabel}>Pessoas</Text><View style={styles.pillRow}>{settings.contacts.map((contact) => <TouchableOpacity key={contact} style={[styles.pill, people.includes(contact) && styles.pillSelected]} onPress={() => togglePerson(contact)} activeOpacity={0.8}><UserRound size={12} color={people.includes(contact) ? theme.white : theme.taupe} /><Text style={[styles.pillText, people.includes(contact) && styles.pillTextSelected]}>{contact}</Text></TouchableOpacity>)}</View></View>
-              <TextInput style={styles.input} value={location} onChangeText={setLocation} placeholder="Local" placeholderTextColor={theme.taupeLight} />
-              <TextInput style={styles.input} value={locationName} onChangeText={setLocationName} placeholder="Nome do local" placeholderTextColor={theme.taupeLight} />
-              <TextInput style={styles.input} value={timeContext} onChangeText={setTimeContext} placeholder="23h, depois do jantar" placeholderTextColor={theme.taupeLight} />
-              <View style={styles.photoRow}><TouchableOpacity style={styles.photoAddBtn} onPress={() => void pickImage("gallery")} activeOpacity={0.85}><Plus size={16} color={theme.warmBrown} /><Text style={styles.photoAddText}>Adicionar foto</Text></TouchableOpacity>{photos.map((uri) => <Image key={uri} source={{ uri }} style={styles.smallPhoto} contentFit="cover" />)}</View>
-              <View style={styles.tagsRow}><TextInput style={styles.tagInput} value={tagsInput} onChangeText={setTagsInput} placeholder="#tag" placeholderTextColor={theme.taupeLight} onSubmitEditing={addTag} /><TouchableOpacity style={styles.tagBtn} onPress={addTag} activeOpacity={0.85}><Text style={styles.tagBtnText}>Adicionar</Text></TouchableOpacity>{tags.map((tag) => <TouchableOpacity key={tag} style={styles.tagChip} onPress={() => removeTag(tag)} activeOpacity={0.8}><Text style={styles.tagChipText}>{tag}</Text><X size={12} color={theme.white} /></TouchableOpacity>)}</View>
-              <View style={styles.switchRow}><Text style={styles.subLabel}>Primeira vez?</Text><Switch value={isFirstTime} onValueChange={setIsFirstTime} trackColor={{ false: theme.sand, true: theme.goldLight }} thumbColor={theme.white} /></View>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>+ Registos do dia</Text>
-              {registoGroups.length > 0 ? (
-                registoGroups.map((group) => (
-                  <View key={group.category} style={styles.groupBlock}>
-                    <Text style={styles.groupTitle}>
-                      {group.emoji} {group.label}
-                    </Text>
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Tipo de Duracao</Text>
                     <View style={styles.pillRow}>
-                      {group.items.map((item) => {
-                        const active = selectedRegistos.some((r) => {
-                          if (item.type === "habits" && item.entryId) {
-                            return r.type === "habits" && r.entryId === item.entryId;
-                          }
-                          return r.type === item.type && r.entryId === item.entryId && r.label === item.label;
-                        });
-                        const pillLabel = item.detailNote ? `${item.label} · ${item.detailNote}` : item.label;
-                        return (
-                          <TouchableOpacity
-                            key={`${item.type}-${item.entryId ?? item.label}`}
-                            style={[styles.pill, active && styles.registoActive]}
-                            onPress={() => toggleRegisto(item)}
-                            activeOpacity={0.8}
-                          >
-                            <Text style={[styles.pillText, active && styles.pillTextSelected]}>
-                              {item.emoji} {pillLabel}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+                      {FRAGMENT_DURATIONS.map((item) => (
+                        <TouchableOpacity
+                          key={item.key}
+                          style={[styles.pill, duration === item.key && styles.pillSelected]}
+                          onPress={() => setDuration(item.key)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.pillText, duration === item.key && styles.pillTextSelected]}>
+                            {item.emoji} {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.sectionHint}>{selectedDuration.description}</Text>
+                    {duration === "capitulo" ? (
+                      <TextInput
+                        style={styles.input}
+                        value={dateEnd}
+                        onChangeText={setDateEnd}
+                        placeholder="Data de fim YYYY-MM-DD"
+                        placeholderTextColor={theme.taupeLight}
+                      />
+                    ) : null}
+                  </View>
+
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Sentimento</Text>
+                    <View style={styles.pillRow}>
+                      {FRAGMENT_SENTIMENTS.map((item) => (
+                        <TouchableOpacity
+                          key={item.key}
+                          style={[
+                            styles.pill,
+                            { backgroundColor: sentiment === item.key ? item.colorLight : theme.white, borderColor: item.color },
+                            sentiment === item.key && styles.pillSelectedStrong,
+                          ]}
+                          onPress={() => setSentiment(item.key)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.pillText, { color: item.color }]}>
+                            {item.emoji} {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
                   </View>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>Nenhum registo encontrado para este dia</Text>
-              )}
-            </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Preview</Text>
-              <FragmentCard fragment={fragmentPreview} onPress={() => {}} compact />
-              <TouchableOpacity style={[styles.saveBtn, !title.trim() && styles.saveBtnDisabled]} onPress={handleSave} disabled={!title.trim()} activeOpacity={0.88}>
-                <Text style={styles.saveBtnText}>Guardar Fragmento</Text>
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Emoji</Text>
+                    <View style={styles.emojiGrid}>
+                      {FRAGMENT_EMOJI_OPTIONS.map((item) => (
+                        <TouchableOpacity
+                          key={item}
+                          style={[styles.emojiChip, emoji === item && styles.emojiChipSelected]}
+                          onPress={() => setEmoji(item)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.emojiText}>{item}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                </>
+              )}
+
+              {/* PASSO 1 — Narrativa */}
+              {currentStep === 1 && (
+                <>
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Foto de Capa</Text>
+                    {coverPhoto ? (
+                      <Image source={{ uri: coverPhoto }} style={styles.coverPreview} contentFit="cover" />
+                    ) : null}
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => void pickImage("cover")} activeOpacity={0.85}>
+                      <ImagePlus size={18} color={theme.white} />
+                      <Text style={styles.actionBtnText}>{coverPhoto ? "Trocar foto" : "Escolher foto"}</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>A Historia</Text>
+                    <TextInput
+                      style={styles.storyInput}
+                      value={story}
+                      onChangeText={setStory}
+                      placeholder="Conta o que aconteceu..."
+                      placeholderTextColor={theme.taupeLight}
+                      multiline
+                      textAlignVertical="top"
+                    />
+                  </View>
+                </>
+              )}
+
+              {/* PASSO 2 — Contexto */}
+              {currentStep === 2 && (
+                <>
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Detalhes</Text>
+
+                    {settings.contacts.length > 0 && (
+                      <View style={styles.subSection}>
+                        <Text style={styles.subLabel}>Pessoas</Text>
+                        <View style={styles.pillRow}>
+                          {settings.contacts.map((contact) => (
+                            <TouchableOpacity
+                              key={contact}
+                              style={[styles.pill, people.includes(contact) && styles.pillSelected]}
+                              onPress={() => togglePerson(contact)}
+                              activeOpacity={0.8}
+                            >
+                              <UserRound size={12} color={people.includes(contact) ? theme.white : theme.taupe} />
+                              <Text style={[styles.pillText, people.includes(contact) && styles.pillTextSelected]}>
+                                {contact}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+
+                    <TextInput style={styles.input} value={location} onChangeText={setLocation} placeholder="Local" placeholderTextColor={theme.taupeLight} />
+                    <TextInput style={styles.input} value={locationName} onChangeText={setLocationName} placeholder="Nome do local" placeholderTextColor={theme.taupeLight} />
+                    <TextInput style={styles.input} value={timeContext} onChangeText={setTimeContext} placeholder="23h, depois do jantar" placeholderTextColor={theme.taupeLight} />
+
+                    <View style={styles.photoRow}>
+                      <TouchableOpacity style={styles.photoAddBtn} onPress={() => void pickImage("gallery")} activeOpacity={0.85}>
+                        <Plus size={16} color={theme.warmBrown} />
+                        <Text style={styles.photoAddText}>Adicionar foto</Text>
+                      </TouchableOpacity>
+                      {photos.map((uri) => (
+                        <Image key={uri} source={{ uri }} style={styles.smallPhoto} contentFit="cover" />
+                      ))}
+                    </View>
+
+                    <View style={styles.tagsRow}>
+                      <TextInput
+                        style={styles.tagInput}
+                        value={tagsInput}
+                        onChangeText={setTagsInput}
+                        placeholder="#tag"
+                        placeholderTextColor={theme.taupeLight}
+                        onSubmitEditing={addTag}
+                      />
+                      <TouchableOpacity style={styles.tagBtn} onPress={addTag} activeOpacity={0.85}>
+                        <Text style={styles.tagBtnText}>Adicionar</Text>
+                      </TouchableOpacity>
+                      {tags.map((tag) => (
+                        <TouchableOpacity key={tag} style={styles.tagChip} onPress={() => removeTag(tag)} activeOpacity={0.8}>
+                          <Text style={styles.tagChipText}>{tag}</Text>
+                          <X size={12} color={theme.white} />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <View style={styles.switchRow}>
+                      <Text style={styles.subLabel}>Primeira vez?</Text>
+                      <Switch
+                        value={isFirstTime}
+                        onValueChange={setIsFirstTime}
+                        trackColor={{ false: theme.sand, true: theme.goldLight }}
+                        thumbColor={theme.white}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>+ Registos do dia</Text>
+                    {registoGroups.length > 0 ? (
+                      registoGroups.map((group) => (
+                        <View key={group.category} style={styles.groupBlock}>
+                          <Text style={styles.groupTitle}>
+                            {group.emoji} {group.label}
+                          </Text>
+                          <View style={styles.pillRow}>
+                            {group.items.map((item) => {
+                              const active = selectedRegistos.some((r) => {
+                                if (item.type === "habits" && item.entryId) {
+                                  return r.type === "habits" && r.entryId === item.entryId;
+                                }
+                                return r.type === item.type && r.entryId === item.entryId && r.label === item.label;
+                              });
+                              const pillLabel = item.detailNote ? `${item.label} · ${item.detailNote}` : item.label;
+                              return (
+                                <TouchableOpacity
+                                  key={`${item.type}-${item.entryId ?? item.label}`}
+                                  style={[styles.pill, active && styles.registoActive]}
+                                  onPress={() => toggleRegisto(item)}
+                                  activeOpacity={0.8}
+                                >
+                                  <Text style={[styles.pillText, active && styles.pillTextSelected]}>
+                                    {item.emoji} {pillLabel}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={styles.emptyText}>Nenhum registo encontrado para este dia</Text>
+                    )}
+                  </View>
+                </>
+              )}
+
+              {/* PASSO 3 — Revisão */}
+              {currentStep === 3 && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Preview</Text>
+                  <FragmentCard fragment={fragmentPreview} onPress={() => {}} compact />
+                  <TouchableOpacity
+                    style={[styles.saveBtn, !title.trim() && styles.saveBtnDisabled]}
+                    onPress={handleSave}
+                    disabled={!title.trim()}
+                    activeOpacity={0.88}
+                  >
+                    <Text style={styles.saveBtnText}>Guardar Fragmento</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+            </ScrollView>
+          </Animated.View>
+
+          {/* Navegação inferior (oculta no último passo) */}
+          {!isLastStep && (
+            <View style={[styles.bottomNav, { paddingBottom: insets.bottom + 12 }]}>
+              <TouchableOpacity
+                style={[styles.nextBtn, !canAdvance && styles.nextBtnDisabled]}
+                onPress={handleNext}
+                disabled={!canAdvance}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.nextBtnText}>
+                  {currentStep === TOTAL_STEPS - 2 ? "Rever" : "Seguinte"}
+                </Text>
+                <ArrowRight size={18} color={theme.white} />
               </TouchableOpacity>
             </View>
-          </ScrollView>
+          )}
+
         </Animated.View>
       </KeyboardAvoidingView>
     </>
@@ -328,11 +549,13 @@ export default function FragmentCreateScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.marble },
   inner: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 14, backgroundColor: theme.cream, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: theme.sand },
   headerTitleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
   headerTitle: { fontSize: 18, fontWeight: "700" as const, color: theme.deepBrown },
   headerSpacer: { width: 40 },
+  progressBar: { flexDirection: "row", gap: 6, paddingHorizontal: 20, marginBottom: 16 },
+  progressSegment: { flex: 1, height: 4, borderRadius: 99, backgroundColor: theme.sand },
   scrollContent: { paddingHorizontal: 20, gap: 18, paddingTop: 8 },
   section: { gap: 10 },
   sectionTitle: { fontSize: 16, fontWeight: "700" as const, color: theme.deepBrown },
@@ -372,4 +595,8 @@ const styles = StyleSheet.create({
   saveBtnDisabled: { opacity: 0.45 },
   saveBtnText: { fontSize: 16, fontWeight: "700" as const, color: theme.white },
   sectionHint: { fontSize: 12, color: theme.taupe, marginTop: -2 },
+  bottomNav: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: theme.sand, backgroundColor: theme.marble },
+  nextBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: theme.deepBrown, borderRadius: 18, paddingVertical: 16 },
+  nextBtnDisabled: { opacity: 0.4 },
+  nextBtnText: { fontSize: 16, fontWeight: "700" as const, color: theme.white },
 });
